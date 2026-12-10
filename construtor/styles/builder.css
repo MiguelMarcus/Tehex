@@ -4,6 +4,12 @@
   gap: 8px;
 }
 
+.action-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+
 select {
   width: 100%;
   min-height: 34px;
@@ -16,14 +22,16 @@ select {
   font-family: inherit;
 }
 
-.nudge-row {
-  display: grid;
-  grid-template-columns: repeat(4, 34px) 1fr;
-  gap: 6px;
+.sub-details {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 8px;
 }
 
-.nudge-row .btn {
-  padding: 0;
+.sub-details > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #cbbba8;
+  user-select: none;
 }
 
 .btn.danger {
@@ -47,6 +55,72 @@ select {
   line-height: 1.4;
 }
 
-#map-canvas {
+.canvas-toolbar {
+  position: sticky;
+  top: 10px;
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-bottom: 10px;
+  border: 1px solid #493f34;
+  border-radius: 10px;
+  background: rgba(20, 18, 16, 0.92);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.tool-btn {
+  padding: 6px 10px;
+  border: 1px solid #4c4135;
+  border-radius: 7px;
+  background: #1d1a17;
+  color: #dfd3c3;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
   cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.tool-btn:hover {
+  background: #2b2621;
+  border-color: #776450;
+}
+
+.tool-btn.active {
+  background: #d4ad6e;
+  border-color: #f0cf97;
+  color: #161310;
+  font-weight: 600;
+}
+
+.tool-btn.danger-tool.active {
+  background: #a94438;
+  border-color: #db695b;
+  color: #fff3f1;
+}
+
+.canvas-stack {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+#map-canvas {
+  display: block;
+}
+
+#overlay-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.stage {
+  cursor: default;
 }

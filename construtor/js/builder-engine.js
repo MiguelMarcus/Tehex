@@ -84,7 +84,10 @@
       stairs,
       entries,
       props,
-      waterRooms
+      waterRooms,
+      waterCells: [],
+      chasmCells: [],
+      elevCells: []
     };
 
     const dirs = ["L", "S", "N", "O"];
@@ -213,7 +216,10 @@
         ang: Math.atan2(dy, dx)
       });
     }
-    return { ok: true, warning: "" };
+    return {
+      ok: true,
+      warning: ""
+    };
   }
 
   function connectRooms(state, idA, idB, width = 1, addDoor = true) {
@@ -250,7 +256,333 @@
         });
       }
     }
-    return { ok: true, warning: "" };
+    return {
+      ok: true,
+      warning: ""
+    };
+  }
+
+  const ROOM_ROLE_LABELS = {
+    empty: "",
+    hall: "Salão",
+    chapel: "Capela",
+    library: "Biblioteca",
+    storage: "Armazém",
+    tomb: "Túmulo",
+    prison: "Prisão",
+    barracks: "Quartel"
+  };
+
+  function applyRoomRoleProps(state, room, role) {
+    if (!room || !role || role === "empty") return;
+    const add = (kind, fx, fy, r = 0.012, ang = 0) => {
+      state.props.push({
+        kind,
+        round: kind === "pillar",
+        x: (room.x + room.w * fx) / state.cols,
+        y: (room.y + room.h * fy) / state.rows,
+        r,
+        ang
+      });
+    };
+    if (role === "hall") {
+      add("table", 0.5, 0.5, 0.016, 0);
+      add("pillar", 0.2, 0.25, 0.008, 0);
+      add("pillar", 0.8, 0.25, 0.008, 0);
+      add("pillar", 0.2, 0.75, 0.008, 0);
+      add("pillar", 0.8, 0.75, 0.008, 0);
+    } else if (role === "chapel") {
+      add("altar", 0.5, 0.26, 0.015, 0);
+      add("pillar", 0.22, 0.55, 0.008, 0);
+      add("pillar", 0.78, 0.55, 0.008, 0);
+      add("pillar", 0.22, 0.8, 0.008, 0);
+      add("pillar", 0.78, 0.8, 0.008, 0);
+    } else if (role === "library") {
+      add("bookshelf", 0.25, 0.2, 0.014, 0);
+      add("bookshelf", 0.75, 0.2, 0.014, 0);
+      add("table", 0.5, 0.58, 0.014, 0);
+      add("bookshelf", 0.25, 0.82, 0.014, 0);
+    } else if (role === "storage") {
+      add("crates", 0.25, 0.28, 0.013, 0);
+      add("crates", 0.72, 0.3, 0.013, 0.4);
+      add("barrel", 0.28, 0.72, 0.01, 0);
+      add("barrel", 0.42, 0.76, 0.01, 0);
+      add("crates", 0.75, 0.72, 0.013, 0);
+    } else if (role === "tomb") {
+      add("sarcophagus", 0.5, 0.45, 0.016, 0);
+      add("bones", 0.24, 0.28, 0.011, 0.3);
+      add("rubble", 0.76, 0.74, 0.012, 0);
+    } else if (role === "prison") {
+      add("bones", 0.26, 0.3, 0.011, 0);
+      add("rubble", 0.74, 0.28, 0.012, 0);
+      add("barrel", 0.26, 0.74, 0.01, 0);
+      add("bones", 0.72, 0.72, 0.011, 1.1);
+    } else if (role === "barracks") {
+      add("table", 0.32, 0.35, 0.013, 0);
+      add("table", 0.68, 0.35, 0.013, 0);
+      add("campfire", 0.5, 0.68, 0.012, 0);
+      add("barrel", 0.24, 0.76, 0.01, 0);
+    }
+  }
+
+  function createFreeRoom(state, cfg = {}) {
+    const nw = Math.max(2, Math.min(12, Number(cfg.w || 4)));
+    const nh = Math.max(2, Math.min(12, Number(cfg.h || 3)));
+    const shape = cfg.shape || (state.biome === "caverna" ? "circle" : "rect");
+    const level = Number(cfg.level || 0);
+    const role = cfg.role || "empty";
+    const roleLabel = ROOM_ROLE_LABELS[role] ? ` (${ROOM_ROLE_LABELS[role]})` : "";
+
+    let nx = Number.isFinite(Number(cfg.x)) ? Number(cfg.x) : Math.floor((state.cols - nw) * 0.5);
+    let ny = Number.isFinite(Number(cfg.y)) ? Number(cfg.y) : Math.floor((state.rows - nh) * 0.5);
+    nx = Math.max(1, Math.min(state.cols - nw - 1, nx));
+    ny = Math.max(1, Math.min(state.rows - nh - 1, ny));
+
+    const newRoom = {
+      id: state.nextRoomId++,
+      label: `Área ${state.nextRoomId - 1}${roleLabel}`,
+      x: nx,
+      y: ny,
+      w: nw,
+      h: nh,
+      shape,
+      level,
+      role
+    };
+    state.rooms.push(newRoom);
+    state.selectedRoomId = newRoom.id;
+    applyRoomRoleProps(state, newRoom, role);
+    return { ok: true, room: newRoom, warning: "" };
+  }
+
+  function duplicateRoom(state, roomId) {
+    const src = state.rooms.find((r) => r.id === Number(roomId));
+    if (!src) return { ok: false, warning: "Selecione uma área para duplicar." };
+    const nx = Math.max(1, Math.min(state.cols - src.w - 1, src.x + 2));
+    const ny = Math.max(1, Math.min(state.rows - src.h - 1, src.y + 2));
+    return createFreeRoom(state, {
+      x: nx,
+      y: ny,
+      w: src.w,
+      h: src.h,
+      shape: src.shape,
+      level: src.level
+    });
+  }
+
+  function paintCorridorPoints(state, points, width = 1) {
+    if (!Array.isArray(points) || points.length === 0) return false;
+    const valid = [];
+    const seen = new Set();
+    for (const [px, py] of points) {
+      const tx = Math.max(0, Math.min(state.cols - 1, Math.floor(px)));
+      const ty = Math.max(0, Math.min(state.rows - 1, Math.floor(py)));
+      const key = `${tx},${ty}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        valid.push([tx, ty]);
+      }
+    }
+    if (!valid.length) return false;
+    state.passages.push({
+      id: state.nextPassageId++,
+      fromId: null,
+      toId: null,
+      points: valid,
+      width: Number(width) === 2 ? 2 : 1,
+      manual: true
+    });
+    return true;
+  }
+
+  function eraseCorridorCells(state, cells) {
+    if (!Array.isArray(cells) || cells.length === 0) return false;
+    const eraseSet = new Set(cells.map(([cx, cy]) => `${Math.floor(cx)},${Math.floor(cy)}`));
+    let changed = false;
+    const nextPassages = [];
+    for (const p of state.passages) {
+      const filtered = p.points.filter(([px, py]) => {
+        const hit = eraseSet.has(`${px},${py}`);
+        if (hit) changed = true;
+        return !hit;
+      });
+      if (filtered.length > 0) {
+        p.points = filtered;
+        nextPassages.push(p);
+      }
+    }
+    state.passages = nextPassages;
+    return changed;
+  }
+
+  function paintTerrainCells(state, points, kind) {
+    if (!Array.isArray(points) || !points.length) return false;
+    state.waterCells = state.waterCells || [];
+    state.chasmCells = state.chasmCells || [];
+    state.elevCells = state.elevCells || [];
+    let changed = false;
+
+    for (const [px, py] of points) {
+      const tx = Math.max(1, Math.min(state.cols - 2, Math.floor(px)));
+      const ty = Math.max(1, Math.min(state.rows - 2, Math.floor(py)));
+      if (kind === "water") {
+        state.chasmCells = state.chasmCells.filter(([x, y]) => x !== tx || y !== ty);
+        if (!state.waterCells.some(([x, y]) => x === tx && y === ty)) {
+          state.waterCells.push([tx, ty]);
+          changed = true;
+        }
+      } else if (kind === "chasm") {
+        state.waterCells = state.waterCells.filter(([x, y]) => x !== tx || y !== ty);
+        if (!state.chasmCells.some(([x, y]) => x === tx && y === ty)) {
+          state.chasmCells.push([tx, ty]);
+          changed = true;
+        }
+      } else if (kind === "elev_up" || kind === "elev_down") {
+        const level = kind === "elev_up" ? 1 : -1;
+        const existing = state.elevCells.find((e) => e.x === tx && e.y === ty);
+        if (!existing) {
+          state.elevCells.push({ x: tx, y: ty, level });
+          changed = true;
+        } else if (existing.level !== level) {
+          existing.level = level;
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  }
+
+  function eraseTerrainCells(state, cells) {
+    if (!Array.isArray(cells) || !cells.length) return false;
+    const set = new Set(cells.map(([cx, cy]) => `${Math.floor(cx)},${Math.floor(cy)}`));
+    const w0 = (state.waterCells || []).length;
+    const c0 = (state.chasmCells || []).length;
+    const e0 = (state.elevCells || []).length;
+    state.waterCells = (state.waterCells || []).filter(([x, y]) => !set.has(`${x},${y}`));
+    state.chasmCells = (state.chasmCells || []).filter(([x, y]) => !set.has(`${x},${y}`));
+    state.elevCells = (state.elevCells || []).filter((e) => !set.has(`${e.x},${e.y}`));
+    return state.waterCells.length !== w0 || state.chasmCells.length !== c0 || state.elevCells.length !== e0;
+  }
+
+  function serializeBuilderState(state, uiOpts = {}) {
+    return {
+      version: 1,
+      biome: state.biome,
+      cols: state.cols,
+      rows: state.rows,
+      seed: state.seed,
+      startType: state.startType,
+      nextRoomId: state.nextRoomId,
+      nextPassageId: state.nextPassageId,
+      selectedRoomId: state.selectedRoomId,
+      rooms: state.rooms,
+      passages: state.passages,
+      doors: state.doors,
+      stairs: state.stairs,
+      entries: state.entries,
+      props: state.props,
+      waterRooms: state.waterRooms,
+      waterCells: state.waterCells || [],
+      chasmCells: state.chasmCells || [],
+      elevCells: state.elevCells || [],
+      ui: {
+        colorMode: uiOpts.colorMode || "color",
+        wallStyle: uiOpts.wallStyle || "shadowdark",
+        showGrid: uiOpts.showGrid !== false
+      }
+    };
+  }
+
+  function hydrateBuilderState(rawJson) {
+    if (!rawJson || typeof rawJson !== "object") {
+      return { ok: false, warning: "Arquivo JSON inválido." };
+    }
+
+    const src = rawJson.tehex_builder && typeof rawJson.tehex_builder === "object"
+      ? rawJson.tehex_builder
+      : (Array.isArray(rawJson.rooms) && Number.isFinite(Number(rawJson.cols)) ? rawJson : null);
+
+    if (src) {
+      const biome = src.biome === "caverna" ? "caverna" : "masmorra";
+      const cols = Math.max(12, Math.min(44, Number(src.cols || 24)));
+      const rows = Math.max(10, Math.min(34, Number(src.rows || 16)));
+      const rooms = Array.isArray(src.rooms) ? src.rooms.map((r, i) => ({
+        id: Number(r.id || i + 1),
+        label: String(r.label || `Área ${i + 1}`),
+        x: Number(r.x || 2),
+        y: Number(r.y || 2),
+        w: Math.max(2, Math.min(12, Number(r.w || 3))),
+        h: Math.max(2, Math.min(12, Number(r.h || 3))),
+        shape: r.shape || (biome === "caverna" ? "circle" : "rect"),
+        level: Number(r.level || 0)
+      })) : [];
+      const passages = Array.isArray(src.passages) ? src.passages.map((p, i) => ({
+        id: Number(p.id || i + 1),
+        fromId: p.fromId ?? null,
+        toId: p.toId ?? null,
+        points: Array.isArray(p.points) ? p.points.map(([x, y]) => [Number(x), Number(y)]) : [],
+        width: Number(p.width) === 2 ? 2 : 1,
+        isEntry: Boolean(p.isEntry),
+        manual: Boolean(p.manual)
+      })).filter((p) => p.points.length > 0) : [];
+
+      const maxRoomId = rooms.reduce((m, r) => Math.max(m, r.id), 0);
+      const maxPassId = passages.reduce((m, p) => Math.max(m, p.id), 0);
+
+      return {
+        ok: true,
+        state: {
+          biome,
+          cols,
+          rows,
+          seed: Number(src.seed || 104729),
+          startType: src.startType || "entrada",
+          nextRoomId: Math.max(Number(src.nextRoomId || 1), maxRoomId + 1),
+          nextPassageId: Math.max(Number(src.nextPassageId || 1), maxPassId + 1),
+          selectedRoomId: rooms.some((r) => r.id === Number(src.selectedRoomId))
+            ? Number(src.selectedRoomId)
+            : (rooms[0]?.id ?? null),
+          rooms,
+          passages,
+          doors: Array.isArray(src.doors) ? src.doors : [],
+          stairs: Array.isArray(src.stairs) ? src.stairs : [],
+          entries: Array.isArray(src.entries) ? src.entries : [],
+          props: Array.isArray(src.props) ? src.props : [],
+          waterRooms: Array.isArray(src.waterRooms) ? src.waterRooms : [],
+          waterCells: Array.isArray(src.waterCells) ? src.waterCells : [],
+          chasmCells: Array.isArray(src.chasmCells) ? src.chasmCells : [],
+          elevCells: Array.isArray(src.elevCells) ? src.elevCells : []
+        },
+        ui: src.ui || null,
+        warning: ""
+      };
+    }
+
+    // Fallback: UVTT JSON sem metadados tehex_builder (importa dimensões, portas e cria sala base)
+    if (rawJson.resolution && rawJson.resolution.map_size) {
+      const cols = Math.max(12, Math.min(44, Math.round(Number(rawJson.resolution.map_size.x || 24))));
+      const rows = Math.max(10, Math.min(34, Math.round(Number(rawJson.resolution.map_size.y || 16))));
+      const base = createInitialBuilderState({ biome: "masmorra", cols, rows, startType: "sala", initRooms: 1 });
+      if (Array.isArray(rawJson.portals)) {
+        base.doors = rawJson.portals.map((pt) => {
+          const b0 = pt.bounds?.[0];
+          const b1 = pt.bounds?.[1];
+          if (!b0 || !b1) return null;
+          const cx = (Number(b0.x) + Number(b1.x)) * 0.5 / cols;
+          const cy = (Number(b0.y) + Number(b1.y)) * 0.5 / rows;
+          const horiz = Math.abs(Number(b0.y) - Number(b1.y)) <= Math.abs(Number(b0.x) - Number(b1.x));
+          return { x: cx, y: cy, horiz, secret: Boolean(pt.isSecret) };
+        }).filter(Boolean);
+      }
+      return {
+        ok: true,
+        state: base,
+        ui: null,
+        warning: "JSON UVTT externo carregado (sem metadados do Construtor): dimensões e portas importadas como base editável."
+      };
+    }
+
+    return { ok: false, warning: "JSON não reconhecido. Use um arquivo JSON exportado pelo Construtor." };
   }
 
   function compileBuilderMap(state) {
@@ -385,6 +717,42 @@
       }
     }
 
+    for (const [tx, ty] of state.waterCells || []) {
+      for (let sy = 0; sy < scale; sy++) {
+        for (let sx = 0; sx < scale; sx++) {
+          const gx = tx * scale + sx, gy = ty * scale + sy;
+          if (gx >= 1 && gx < gw - 1 && gy >= 1 && gy < gh - 1) {
+            solid[gy * gw + gx] = 0;
+            water[gy * gw + gx] = 1;
+          }
+        }
+      }
+    }
+
+    for (const [tx, ty] of state.chasmCells || []) {
+      for (let sy = 0; sy < scale; sy++) {
+        for (let sx = 0; sx < scale; sx++) {
+          const gx = tx * scale + sx, gy = ty * scale + sy;
+          if (gx >= 1 && gx < gw - 1 && gy >= 1 && gy < gh - 1) {
+            solid[gy * gw + gx] = 0;
+            chasm[gy * gw + gx] = 1;
+          }
+        }
+      }
+    }
+
+    for (const ec of state.elevCells || []) {
+      const tx = ec.x, ty = ec.y, lv = Number(ec.level || 0);
+      for (let sy = 0; sy < scale; sy++) {
+        for (let sx = 0; sx < scale; sx++) {
+          const gx = tx * scale + sx, gy = ty * scale + sy;
+          if (gx >= 1 && gx < gw - 1 && gy >= 1 && gy < gh - 1 && solid[gy * gw + gx] === 0) {
+            elevation[gy * gw + gx] = lv;
+          }
+        }
+      }
+    }
+
     // Check connectivity across solid === 0
     let startIdx = -1;
     for (let k = 0; k < gw * gh; k++) if (solid[k] === 0) { startIdx = k; break; }
@@ -443,7 +811,16 @@
   NS.BuilderEngine = {
     createInitialBuilderState,
     addGuidedPassage,
+    createFreeRoom,
+    duplicateRoom,
+    applyRoomRoleProps,
+    paintCorridorPoints,
+    eraseCorridorCells,
+    paintTerrainCells,
+    eraseTerrainCells,
     connectRooms,
+    serializeBuilderState,
+    hydrateBuilderState,
     compileBuilderMap
   };
 })(window);

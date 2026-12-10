@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link href="../gerador-de-mapas/styles/app.css?v=20261210-3" rel="stylesheet" />
-  <link href="styles/builder.css?v=20261210-1" rel="stylesheet" />
+  <link href="styles/builder.css?v=20261210-2" rel="stylesheet" />
   <script defer src="https://unpkg.com/roughjs@4.6.6/bundled/rough.js"></script>
   <script defer src="../gerador-de-mapas/js/rng.js"></script>
   <script defer src="../gerador-de-mapas/js/ink/contours.js"></script>
@@ -23,15 +23,17 @@
     <div class="brand">
       <div class="brand-copy">
         <h1>Construtor de Mapas</h1>
-        <p>Monte masmorras e cavernas passo a passo seguindo suas tabelas</p>
+        <p>Gere salas, mova livremente na cena e desenhe corredores à mão</p>
       </div>
       <a class="tehex-link" href="../" title="Voltar para o editor de mapas hexagonais">← Voltar ao Tehex</a>
     </div>
     <div class="header-actions">
       <button class="btn" id="b-undo" disabled title="Desfazer última alteração (Ctrl+Z)" type="button">Desfazer</button>
       <button class="btn" id="b-redo" disabled title="Refazer alteração (Ctrl+Y)" type="button">Refazer</button>
+      <button class="btn" id="b-load-json" title="Carregar um JSON exportado pelo Construtor para continuar editando" type="button">Carregar JSON</button>
+      <input accept=".json,application/json" hidden id="b-load-json-input" type="file" />
       <button class="btn primary" id="b-export-png" title="Baixar imagem PNG" type="button">PNG</button>
-      <button class="btn" id="b-export-json" title="Baixar JSON compatível com MGL Map Importer" type="button">JSON</button>
+      <button class="btn" id="b-export-json" title="Baixar JSON editável compatível com MGL Map Importer" type="button">JSON</button>
     </div>
   </header>
 
@@ -39,97 +41,26 @@
     <div id="b-warn" class="builder-warn" hidden></div>
 
     <details class="panel collapsible" open>
-      <summary>1. Configuração Inicial</summary>
+      <summary>1. Configurar &amp; Gerar Sala</summary>
       <div class="panel-content">
-        <div class="section-title">Tipo de Mapa</div>
-        <div class="biome-grid">
-          <button class="active" data-btype="masmorra" type="button">Masmorra</button>
-          <button data-btype="caverna" type="button">Caverna</button>
+        <div class="section-title">Tamanho Rápido</div>
+        <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+          <button data-newsize="pequena" type="button">Pequena</button>
+          <button class="active" data-newsize="media" type="button">Média</button>
+          <button data-newsize="grande" type="button">Grande</button>
         </div>
-        <div class="inline-2" style="margin-top:10px;">
+        <div class="inline-2" style="margin-top:8px;">
           <div class="field" style="margin-top:0;">
             <div class="field-row"><span>Largura (sq)</span></div>
-            <input id="b-cols" max="44" min="12" step="2" type="number" value="24" />
+            <input id="b-new-w" max="12" min="2" step="1" type="number" value="4" />
           </div>
           <div class="field" style="margin-top:0;">
             <div class="field-row"><span>Altura (sq)</span></div>
-            <input id="b-rows" max="34" min="10" step="2" type="number" value="16" />
+            <input id="b-new-h" max="12" min="2" step="1" type="number" value="3" />
           </div>
         </div>
-        <div class="section-title" style="margin-top:10px;">Início do Mapa</div>
-        <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
-          <button class="active" data-bstart="entrada" type="button">Entrada</button>
-          <button data-bstart="escadaria" type="button">Escadaria</button>
-          <button data-bstart="sala" type="button">1ª Sala</button>
-        </div>
-        <div class="inline-2" style="margin-top:8px;">
+        <div class="inline-2" style="margin-top:6px;">
           <div class="field" style="margin-top:0;">
-            <div class="field-row"><span>Salas iniciais</span></div>
-            <input id="b-init-rooms" max="12" min="1" step="1" type="number" value="1" />
-          </div>
-          <div class="field" style="margin-top:0;justify-content:flex-end;">
-            <button class="btn primary" id="b-reset-map" style="margin-top:18px;" type="button">Iniciar Mapa</button>
-          </div>
-        </div>
-        <p class="field-hint">Comece com 1 sala ou já gere um esqueleto inicial para expandir pelas tabelas.</p>
-      </div>
-    </details>
-
-    <details class="panel collapsible" open>
-      <summary>2. Construção Guiada (Tabelas)</summary>
-      <div class="panel-content">
-        <div class="field" style="margin-top:0;">
-          <div class="field-row"><span>A partir da área</span></div>
-          <select id="b-pass-from"></select>
-        </div>
-        <div class="section-title" style="margin-top:10px;">Direção da Passagem</div>
-        <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr 1fr;">
-          <button class="active" data-pdir="N" type="button">Norte</button>
-          <button data-pdir="S" type="button">Sul</button>
-          <button data-pdir="L" type="button">Leste</button>
-          <button data-pdir="O" type="button">Oeste</button>
-        </div>
-        <div class="inline-2" style="margin-top:8px;">
-          <div class="field" style="margin-top:0;">
-            <div class="field-row"><span>Comprimento (sq)</span></div>
-            <input id="b-pass-len" max="12" min="1" step="1" type="number" value="3" />
-          </div>
-          <div class="field" style="margin-top:0;">
-            <div class="field-row"><span>Largura</span></div>
-            <select id="b-pass-width">
-              <option value="1">Estreita (1 sq)</option>
-              <option value="2">Larga (2 sq)</option>
-            </select>
-          </div>
-        </div>
-        <div class="field">
-          <div class="field-row"><span>O que há no final?</span></div>
-          <select id="b-pass-end">
-            <option value="sala">Nova Sala / Câmara</option>
-            <option value="beco">Apenas passagem (beco)</option>
-            <option value="porta">Passagem com Porta</option>
-            <option value="secreta">Passagem Secreta (S)</option>
-            <option value="escada">Passagem com Escadaria</option>
-          </select>
-        </div>
-        <div id="b-end-room-opts">
-          <div class="section-title" style="margin-top:10px;">Tamanho da Nova Sala</div>
-          <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
-            <button data-newsize="pequena" type="button">Pequena</button>
-            <button class="active" data-newsize="media" type="button">Média</button>
-            <button data-newsize="grande" type="button">Grande</button>
-          </div>
-          <div class="inline-2" style="margin-top:6px;">
-            <div class="field" style="margin-top:0;">
-              <div class="field-row"><span>Largura (sq)</span></div>
-              <input id="b-new-w" max="10" min="2" step="1" type="number" value="4" />
-            </div>
-            <div class="field" style="margin-top:0;">
-              <div class="field-row"><span>Altura (sq)</span></div>
-              <input id="b-new-h" max="10" min="2" step="1" type="number" value="3" />
-            </div>
-          </div>
-          <div class="field">
             <div class="field-row"><span>Formato</span></div>
             <select id="b-new-shape">
               <option value="rect">Retangular</option>
@@ -139,33 +70,77 @@
               <option value="L">Em L</option>
             </select>
           </div>
-          <label class="check-row" style="margin-top:8px;">
-            <input checked id="b-pass-door" type="checkbox" />
-            <span>Colocar porta na entrada da nova sala</span>
-          </label>
+          <div class="field" style="margin-top:0;">
+            <div class="field-row"><span>Nível</span></div>
+            <select id="b-new-level">
+              <option value="0">Térreo (0)</option>
+              <option value="1">Elevado (+1)</option>
+              <option value="-1">Rebaixado (-1)</option>
+            </select>
+          </div>
         </div>
-        <button class="btn primary" id="b-add-guided" style="width:100%;margin-top:10px;" type="button">+ Acrescentar ao Mapa</button>
+        <div class="field">
+          <div class="field-row"><span>Função / Template da Sala</span></div>
+          <select id="b-new-role">
+            <option value="empty">Padrão (Vazia)</option>
+            <option value="hall">Salão (Mesa e Pilares)</option>
+            <option value="chapel">Capela (Altar e Pilares)</option>
+            <option value="library">Biblioteca (Estantes e Mesa)</option>
+            <option value="storage">Armazém (Caixas e Barris)</option>
+            <option value="tomb">Túmulo (Sarcófago e Ossos)</option>
+            <option value="prison">Prisão (Ossos, Barril e Escombros)</option>
+            <option value="barracks">Quartel (Mesas e Fogueira)</option>
+          </select>
+        </div>
+        <div class="inline-2" style="margin-top:10px;">
+          <button class="btn primary" id="b-create-room" type="button">+ Gerar Sala</button>
+          <button class="btn" id="b-place-room-btn" title="Clique no mapa para posicionar esta sala" type="button">Posicionar (S)</button>
+        </div>
+        <p class="field-hint">Depois de gerar, arraste a sala livremente pela cena ou puxe as alças nos cantos para redimensionar.</p>
       </div>
     </details>
 
     <details class="panel collapsible" open>
-      <summary>3. Áreas &amp; Edição</summary>
+      <summary>2. Corredores, Terreno &amp; Borracha</summary>
+      <div class="panel-content">
+        <div class="section-title">Tamanho do Pincel</div>
+        <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+          <button class="active" data-brushw="1" type="button">1 sq</button>
+          <button data-brushw="2" type="button">2 sq</button>
+          <button data-brushw="3" type="button">3 sq</button>
+        </div>
+        <div class="biome-grid" style="margin-top:8px;">
+          <button class="btn" id="b-draw-corridor-btn" type="button">Corredor (C)</button>
+          <button class="btn" id="b-erase-btn" type="button">Borracha (B)</button>
+        </div>
+        <div class="section-title" style="margin-top:10px;">Pincéis de Terreno</div>
+        <div class="biome-grid">
+          <button data-clickmode="water" type="button">Água</button>
+          <button data-clickmode="chasm" type="button">Abismo</button>
+          <button data-clickmode="elev_up" type="button">Platô (+1)</button>
+          <button data-clickmode="elev_down" type="button">Fosso (-1)</button>
+        </div>
+        <p class="field-hint">Arraste no mapa para pintar corredores, água, abismos ou relevos. A borracha (ou botão direito) mostra o pincel e apaga tudo na área.</p>
+
+        <details class="sub-details" style="margin-top:10px;">
+          <summary>Conectar 2 áreas automaticamente</summary>
+          <div class="inline-2" style="margin-top:8px;">
+            <select id="b-conn-a"></select>
+            <select id="b-conn-b"></select>
+          </div>
+          <button class="btn" id="b-connect-btn" style="width:100%;margin-top:6px;" type="button">Ligar Áreas</button>
+        </details>
+      </div>
+    </details>
+
+    <details class="panel collapsible" open>
+      <summary>3. Área Selecionada &amp; Decoração</summary>
       <div class="panel-content">
         <div class="field" style="margin-top:0;">
           <div class="field-row"><span>Área selecionada</span></div>
           <select id="b-room-select"></select>
         </div>
         <div id="b-room-editor">
-          <div class="inline-2" style="margin-top:6px;">
-            <div class="field" style="margin-top:0;">
-              <div class="field-row"><span>Pos X</span></div>
-              <input id="b-edit-x" max="42" min="1" step="1" type="number" value="2" />
-            </div>
-            <div class="field" style="margin-top:0;">
-              <div class="field-row"><span>Pos Y</span></div>
-              <input id="b-edit-y" max="32" min="1" step="1" type="number" value="2" />
-            </div>
-          </div>
           <div class="inline-2" style="margin-top:6px;">
             <div class="field" style="margin-top:0;">
               <div class="field-row"><span>Largura</span></div>
@@ -196,50 +171,76 @@
               </select>
             </div>
           </div>
-          <div class="nudge-row" style="margin-top:8px;">
-            <button class="btn" data-nudge="0,-1" title="Mover para cima" type="button">↑</button>
-            <button class="btn" data-nudge="0,1" title="Mover para baixo" type="button">↓</button>
-            <button class="btn" data-nudge="-1,0" title="Mover para esquerda" type="button">←</button>
-            <button class="btn" data-nudge="1,0" title="Mover para direita" type="button">→</button>
-            <button class="btn danger" id="b-del-room" title="Excluir área selecionada" type="button">Excluir</button>
+          <div class="action-row-3" style="margin-top:8px;">
+            <button class="btn" id="b-dup-room" title="Duplicar área selecionada" type="button">Duplicar</button>
+            <button class="btn" id="b-add-water" title="Alternar água nesta área" type="button">Água</button>
+            <button class="btn danger" id="b-del-room" title="Excluir área selecionada (Delete)" type="button">Excluir</button>
           </div>
         </div>
-        <div class="section-title" style="margin-top:12px;">Conectar Duas Áreas</div>
-        <div class="inline-2">
-          <select id="b-conn-a"></select>
-          <select id="b-conn-b"></select>
-        </div>
-        <button class="btn" id="b-connect-btn" style="width:100%;margin-top:6px;" type="button">Conectar Áreas</button>
-      </div>
-    </details>
 
-    <details class="panel collapsible">
-      <summary>4. Portas, Escadas &amp; Elementos</summary>
-      <div class="panel-content">
-        <div class="section-title">Modo de Clique no Mapa</div>
-        <div class="biome-grid">
-          <button class="active" data-clickmode="select" type="button">Selecionar / Mover</button>
-          <button data-clickmode="door" type="button">+ Porta</button>
-          <button data-clickmode="secret" type="button">+ Secreta (S)</button>
-          <button data-clickmode="stairs" type="button">+ Escada</button>
-          <button data-clickmode="entry" type="button">+ Entrada</button>
-          <button data-clickmode="erase" type="button">Remover Item</button>
-        </div>
-        <div class="section-title" style="margin-top:10px;">Adicionar na Área Selecionada</div>
+        <div class="section-title" style="margin-top:12px;">Objetos na Área Selecionada</div>
         <div class="biome-grid">
           <button id="b-add-pillar" type="button">+ Pilar</button>
           <button id="b-add-altar" type="button">+ Altar</button>
           <button id="b-add-table" type="button">+ Mesa</button>
           <button id="b-add-crates" type="button">+ Caixas</button>
           <button id="b-add-rubble" type="button">+ Escombros</button>
-          <button id="b-add-water" type="button">+ Água</button>
         </div>
-        <p class="field-hint">No modo <strong>Selecionar / Mover</strong>, clique em uma sala ou arraste-a pelo mapa.</p>
+        <p class="field-hint">Portas, escadas e objetos também podem ser arrastados no modo <strong>Selecionar (V)</strong>.</p>
       </div>
     </details>
 
     <details class="panel collapsible">
-      <summary>5. Aparência &amp; Grade</summary>
+      <summary>4. Base do Mapa (Cena)</summary>
+      <div class="panel-content">
+        <div class="section-title">Tipo de Mapa</div>
+        <div class="biome-grid">
+          <button class="active" data-btype="masmorra" type="button">Masmorra</button>
+          <button data-btype="caverna" type="button">Caverna</button>
+        </div>
+        <div class="field">
+          <div class="field-row"><span>Função / Template da Sala</span></div>
+          <select id="b-new-role">
+            <option value="empty">Padrão (Vazia)</option>
+            <option value="hall">Salão (Mesa e Pilares)</option>
+            <option value="chapel">Capela (Altar e Pilares)</option>
+            <option value="library">Biblioteca (Estantes e Mesa)</option>
+            <option value="storage">Armazém (Caixas e Barris)</option>
+            <option value="tomb">Túmulo (Sarcófago e Ossos)</option>
+            <option value="prison">Prisão (Ossos, Barril e Escombros)</option>
+            <option value="barracks">Quartel (Mesas e Fogueira)</option>
+          </select>
+        </div>
+        <div class="inline-2" style="margin-top:10px;">
+          <div class="field" style="margin-top:0;">
+            <div class="field-row"><span>Largura (sq)</span></div>
+            <input id="b-cols" max="44" min="12" step="2" type="number" value="24" />
+          </div>
+          <div class="field" style="margin-top:0;">
+            <div class="field-row"><span>Altura (sq)</span></div>
+            <input id="b-rows" max="34" min="10" step="2" type="number" value="16" />
+          </div>
+        </div>
+        <div class="section-title" style="margin-top:10px;">Início do Mapa</div>
+        <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+          <button class="active" data-bstart="entrada" type="button">Entrada</button>
+          <button data-bstart="escadaria" type="button">Escadaria</button>
+          <button data-bstart="sala" type="button">1ª Sala</button>
+        </div>
+        <div class="inline-2" style="margin-top:8px;">
+          <div class="field" style="margin-top:0;">
+            <div class="field-row"><span>Salas iniciais</span></div>
+            <input id="b-init-rooms" max="12" min="1" step="1" type="number" value="1" />
+          </div>
+          <div class="field" style="margin-top:0;justify-content:flex-end;">
+            <button class="btn primary" id="b-reset-map" style="margin-top:18px;" type="button">Novo Mapa</button>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details class="panel collapsible">
+      <summary>5. Aparência &amp; Exportação JSON</summary>
       <div class="panel-content">
         <div class="section-title">Paleta</div>
         <div class="biome-grid">
@@ -276,8 +277,27 @@
     </details>
   </aside>
 
-  <main class="stage" id="stage" title="Arraste uma sala para mover · Ctrl + roda do mouse para zoom">
-    <canvas id="map-canvas"></canvas>
+  <main class="stage" id="stage" title="Arraste para mover ou desenhar · Ctrl + roda do mouse para zoom">
+    <div class="canvas-toolbar" role="toolbar" aria-label="Ferramentas do Construtor">
+      <button class="tool-btn active" data-clickmode="select" title="Selecionar, mover e redimensionar (V)" type="button">Selecionar (V)</button>
+      <button class="tool-btn" data-clickmode="place_room" title="Posicionar a sala configurada com clique (S)" type="button">+ Sala (S)</button>
+      <button class="tool-btn" data-clickmode="corridor" title="Desenhar corredores manualmente (C)" type="button">Corredor (C)</button>
+      <button class="tool-btn" data-clickmode="water" title="Pintar água / lago / rio" type="button">Água</button>
+      <button class="tool-btn" data-clickmode="chasm" title="Pintar abismo / fosso profundo" type="button">Abismo</button>
+      <button class="tool-btn" data-clickmode="elev_up" title="Pintar elevação (+1)" type="button">Platô +1</button>
+      <button class="tool-btn" data-clickmode="elev_down" title="Pintar depressão (-1)" type="button">Fosso -1</button>
+      <button class="tool-btn" data-clickmode="door" title="Colocar porta com snap na parede (D)" type="button">+ Porta (D)</button>
+      <button class="tool-btn" data-clickmode="secret" title="Colocar porta secreta (X)" type="button">+ Secreta (X)</button>
+      <button class="tool-btn" data-clickmode="stairs" title="Colocar escada · R para girar (E)" type="button">+ Escada (E)</button>
+      <button class="tool-btn" data-clickmode="entry" title="Colocar entrada · R para girar (N)" type="button">+ Entrada (N)</button>
+      <button class="tool-btn danger-tool" data-clickmode="erase" title="Apagar corredor, porta, escada ou objeto (B)" type="button">Borracha (B)</button>
+    </div>
+
+    <div class="canvas-stack" id="b-canvas-stack">
+      <canvas id="map-canvas"></canvas>
+      <canvas id="overlay-canvas"></canvas>
+    </div>
+
     <div class="stage-floating" role="toolbar" aria-label="Controles de visualização">
       <button type="button" id="b-zoom-out" title="Afastar">−</button>
       <span class="zoom-badge" id="b-zoom-badge">100%</span>
@@ -286,7 +306,7 @@
     </div>
     <div class="stage-meta">
       <div class="stats" id="b-stats">—</div>
-      <div class="stage-hint" id="b-hint">Clique em uma sala para selecionar ou arraste para mover · Use o painel 2 para construir pelas tabelas</div>
+      <div class="stage-hint" id="b-hint">Arraste salas livremente · Puxe os cantos para redimensionar · Tecla R gira escadas/entradas · Delete exclui sala</div>
     </div>
   </main>
 </body>

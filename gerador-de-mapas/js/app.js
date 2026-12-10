@@ -179,6 +179,14 @@
       if (statsEl) {
         statsEl.textContent = `${canvas.width}×${canvas.height}px • ${state.cols}×${state.rows} sq • ${state.wallSegments.length} paredes${doorsCount ? ` • ${doorsCount} portas` : ""}`;
       }
+      const openConstrutorBtn = document.getElementById("btn-open-construtor");
+      if (openConstrutorBtn) {
+        const supported = state.biome === "masmorra" || state.biome === "caverna";
+        openConstrutorBtn.disabled = !supported;
+        openConstrutorBtn.title = supported
+          ? "Abrir este mapa no Construtor para editar salas, corredores e terreno"
+          : "Disponível para Masmorra e Caverna";
+      }
       applyZoom();
     };
 
@@ -840,6 +848,105 @@
       NS.renderShadowdarkMap(off, state.mapData, { ...state, cellPx: 140 });
       return { exportCanvas: off, exportPx: 140 };
     };
+
+    document.getElementById("btn-open-construtor")?.addEventListener("click", () => {
+      const m = state.mapData;
+      if (!m || (state.biome !== "masmorra" && state.biome !== "caverna")) return;
+      const cols = m.cols || state.cols;
+      const rows = m.rows || state.rows;
+      const gw = m.gw || cols * 4;
+      const gh = m.gh || rows * 4;
+      const scaleX = gw / cols;
+      const scaleY = gh / rows;
+
+      const rooms = (state.biome === "masmorra" && Array.isArray(m.rooms) && m.rooms.length)
+        ? m.rooms.map((r, i) => ({
+            id: i + 1,
+            label: `Área ${i + 1}`,
+            x: Math.max(1, Math.min(cols - 3, Math.round(r.x))),
+            y: Math.max(1, Math.min(rows - 3, Math.round(r.y))),
+            w: Math.max(2, Math.min(12, Math.round(r.w))),
+            h: Math.max(2, Math.min(12, Math.round(r.h))),
+            shape: r.shape || "rect",
+            level: Number(r.level || 0)
+          }))
+        : [{
+            id: 1,
+            label: "Câmara Principal",
+            x: Math.max(1, Math.floor(cols * 0.5 - 2)),
+            y: Math.max(1, Math.floor(rows * 0.5 - 2)),
+            w: 4,
+            h: 4,
+            shape: "circle",
+            level: 0
+          }];
+
+      const inRoom = (tx, ty) => state.biome === "masmorra" && rooms.some((r) => tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h);
+      const corridorPts = [];
+      const waterCells = [];
+      const chasmCells = [];
+      const elevCells = [];
+
+      for (let ty = 0; ty < rows; ty++) {
+        for (let tx = 0; tx < cols; tx++) {
+          const sx = Math.min(gw - 1, Math.floor((tx + 0.5) * scaleX));
+          const sy = Math.min(gh - 1, Math.floor((ty + 0.5) * scaleY));
+          const idx = sy * gw + sx;
+          if (m.solid && m.solid[idx] === 0 && !inRoom(tx, ty)) {
+            corridorPts.push([tx, ty]);
+          }
+          if (m.water && m.water[idx] === 1) waterCells.push([tx, ty]);
+          if (m.chasm && m.chasm[idx] === 1) chasmCells.push([tx, ty]);
+          if (m.elevation && m.elevation[idx] !== 0) {
+            elevCells.push({ x: tx, y: ty, level: m.elevation[idx] > 0 ? 1 : -1 });
+          }
+        }
+      }
+
+      const passages = corridorPts.length
+        ? [{ id: 1, fromId: null, toId: null, points: corridorPts, width: 1, manual: true }]
+        : [];
+      const stairs = [];
+      const props = [];
+      for (const p of m.props || []) {
+        if (p.kind === "stairs") stairs.push({ x: p.x, y: p.y, ang: p.ang || 0 });
+        else props.push({ kind: p.kind, round: Boolean(p.round), x: p.x, y: p.y, r: p.r || 0.012, ang: p.ang || 0 });
+      }
+
+      const handoff = {
+        tehex_builder: {
+          version: 1,
+          biome: state.biome,
+          cols,
+          rows,
+          seed: state.seed,
+          startType: "sala",
+          nextRoomId: rooms.length + 1,
+          nextPassageId: passages.length + 1,
+          selectedRoomId: rooms[0]?.id ?? null,
+          rooms,
+          passages,
+          doors: (m.doors || []).map((d) => ({ ...d })),
+          stairs,
+          entries: (m.entries || []).map((e) => ({ ...e })),
+          props,
+          waterRooms: [],
+          waterCells,
+          chasmCells,
+          elevCells,
+          ui: {
+            colorMode: state.colorMode || "color",
+            wallStyle: state.wallStyle || "shadowdark",
+            showGrid: state.showGrid !== false
+          }
+        }
+      };
+
+      try {
+        global.localStorage?.setItem("tehex_construtor_handoff_v1", JSON.stringify(handoff));
+      } catch (_) { /* ignore storage errors */ }
+      global.location.href = "../construtor/";
+    });
 
     document.getElementById("btn-export-png-side")?.addEventListener("click", () => {
       document.getElementById("btn-export-png")?.click();
