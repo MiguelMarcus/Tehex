@@ -1098,6 +1098,7 @@ const fortificationPlaceTypes = new Set(["castle", "citadel", "tower", "whiteTow
         road: state.drawPathByClicks ? "Clique para iniciar e adicionar pontos; duplo clique termina a rua." : "Arraste para desenhar uma rua.",
         river: state.drawPathByClicks ? "Clique para iniciar e adicionar pontos; duplo clique termina o rio." : "Arraste para desenhar um rio."
       };
+      toolMenu.update(tool, descriptions[tool]);
       const activeSection = {
         paint: els.terrainSection, relief: els.reliefSection, place: els.placeSection,
         text: els.textSection, road: els.pathAssistSection, river: els.pathAssistSection,
@@ -1395,11 +1396,10 @@ const fortificationPlaceTypes = new Set(["castle", "citadel", "tower", "whiteTow
     function syncRoadAppearanceControls(path) {
       const road = path?.type === "road" ? path : null;
       const line = path?.type === "road" || path?.type === "river" ? path : null;
-      els.roadColor.disabled = !road;
-      els.roadWidth.disabled = !line;
-      if (!line) return;
-      if (road) els.roadColor.value = /^#[0-9a-f]{6}$/i.test(road.color || "") ? road.color : state.roadColor;
-      const width = Math.round((Number(line.width) || state.roadWidth || 1) * 100);
+      els.roadColor.disabled = false;
+      els.roadWidth.disabled = false;
+      els.roadColor.value = road && /^#[0-9a-f]{6}$/i.test(road.color || "") ? road.color : state.roadColor;
+      const width = Math.round((Number(line?.width) || state.roadWidth || 1) * 100);
       els.roadWidth.value = width;
       els.roadWidthInput.value = width;
       els.roadWidthValue.textContent = width + "%";
@@ -2820,17 +2820,24 @@ const fortificationPlaceTypes = new Set(["castle", "citadel", "tower", "whiteTow
       });
       els.roadColor.addEventListener("input", () => {
         const path = state.paths[state.selectedPathIndex];
-        if (!path || path.type !== "road") return;
-        recordHistory();
-        path.color = els.roadColor.value;
+        if (path?.type === "road") {
+          recordHistory();
+          path.color = els.roadColor.value;
+        } else {
+          state.roadColor = els.roadColor.value;
+        }
         scheduleSave();
         draw();
       });
       els.roadWidth.addEventListener("input", () => {
         const path = state.paths[state.selectedPathIndex];
-        if (!path || (path.type !== "road" && path.type !== "river")) return;
-        recordHistory();
-        path.width = Number(els.roadWidth.value) / 100;
+        const width = Number(els.roadWidth.value) / 100;
+        if (path && (path.type === "road" || path.type === "river")) {
+          recordHistory();
+          path.width = width;
+        } else {
+          state.roadWidth = width;
+        }
         els.roadWidthValue.textContent = els.roadWidth.value + "%";
         scheduleSave();
         draw();
