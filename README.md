@@ -18,6 +18,8 @@ As resoluções Normal, Alta e Muito alta usam, respectivamente, **70, 120 e 160
 
 ## Recursos
 
+- Gerador de mapas de masmorras, cavernas e áreas externas em **Menu → Ferramentas → Gerador de mapas**, aberto em outra aba para preservar o editor atual.
+
 - Estilos Moderno e Old School.
 - Terrenos organizados por familia.
 - Lugares com icones, nomes e tamanhos independentes.

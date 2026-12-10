@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MGL Shadowdark Map Generator</title>
+  <link rel="stylesheet" href="styles/app.css" />
+  <script defer src="https://unpkg.com/roughjs@4.6.6/bundled/rough.js"></script>
+  <script defer src="js/rng.js"></script>
+  <script defer src="js/biomes/common.js"></script>
+  <script defer src="js/biomes/dungeon.js"></script>
+  <script defer src="js/biomes/cavern.js"></script>
+  <script defer src="js/biomes/outdoors.js"></script>
+  <script defer src="js/biomes.js"></script>
+  <script defer src="js/ink/contours.js"></script>
+  <script defer src="js/ink/terrain.js"></script>
+  <script defer src="js/ink/props.js"></script>
+  <script defer src="js/ink.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>MGL MAP GENERATOR</h1>
+      <p>Mapas táteis P&B estilo Shadowdark / Old-School com relevo e hachuras.</p>
+      <a class="tehex-link" href="../">Voltar ao editor de hexágonos</a>
+    </div>
+
+    <div>
+      <div class="section-title">Bioma / Tipo de Mapa</div>
+      <div class="biome-grid">
+        <button type="button" data-biome="masmorra" class="active">Masmorra</button>
+        <button type="button" data-biome="caverna">Caverna</button>
+        <button type="button" data-biome="floresta">Floresta</button>
+        <button type="button" data-biome="planicie">Planície</button>
+        <button type="button" data-biome="pantano">Pântano</button>
+        <button type="button" data-biome="deserto">Deserto</button>
+      </div>
+      <div id="biome-presets-wrap" style="margin-top:8px;">
+        <div class="section-title">Presets Básicos</div>
+        <div id="biome-presets-grid" class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;"></div>
+      </div>
+    </div>
+
+    <div id="dungeon-size-wrap">
+      <div class="section-title">Salas da Masmorra</div>
+      <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" data-dsize="pequena">Pequena</button>
+        <button type="button" data-dsize="media" class="active">Média</button>
+        <button type="button" data-dsize="grande">Grande</button>
+      </div>
+      <div class="section-title" style="margin-top:8px;">Formato das Salas</div>
+      <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" data-rshape="quadrado" class="active">Quadrado</button>
+        <button type="button" data-rshape="semiquadrado">Semi</button>
+        <button type="button" data-rshape="arredondado">Suave</button>
+      </div>
+      <div class="section-title" style="margin-top:8px;">Entradas da Masmorra</div>
+      <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" data-dentries="0" class="active">Escada</button>
+        <button type="button" data-dentries="1">1 Borda</button>
+        <button type="button" data-dentries="2">2 Bordas</button>
+      </div>
+      <div class="section-title" style="margin-top:10px;">Detalhes da Masmorra</div>
+      <div class="field">
+        <div class="field-row"><span>Água / Alagamento</span><b id="dwater-lbl">15%</b></div>
+        <input type="range" id="dwater-input" min="0" max="100" step="5" value="15" />
+      </div>
+      <label class="toggle-row" style="margin-top:4px;">
+        <input type="checkbox" id="dspecial-toggle" checked />
+        <span>Salas especiais (octogonal/circular/colunata)</span>
+      </label>
+      <label class="toggle-row" style="margin-top:4px;">
+        <input type="checkbox" id="dchasm-toggle" checked />
+        <span>Sala com fosso e ponte</span>
+      </label>
+    </div>
+
+    <div id="cavern-opts-wrap" style="display:none;">
+      <div class="section-title">Salas da Caverna</div>
+      <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" data-crooms="poucas">Poucas</button>
+        <button type="button" data-crooms="media" class="active">Média</button>
+        <button type="button" data-crooms="muitas">Muitas</button>
+      </div>
+      <div class="section-title" style="margin-top:8px;">Tamanho da Caverna</div>
+      <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" data-csize="pequena">Pequena</button>
+        <button type="button" data-csize="media" class="active">Média</button>
+        <button type="button" data-csize="grande">Grande</button>
+      </div>
+      <div class="section-title" style="margin-top:8px;">Entradas na Borda</div>
+      <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" data-centries="0">0 (Fechada)</button>
+        <button type="button" data-centries="1" class="active">1 Entrada</button>
+        <button type="button" data-centries="2">2 Entradas</button>
+      </div>
+      <div class="section-title" style="margin-top:8px;">Traçado</div>
+      <div class="biome-grid">
+        <button type="button" data-clayout="ramificada" class="active">Ramificada</button>
+        <button type="button" data-clayout="linear">Linear</button>
+      </div>
+      <div class="section-title" style="margin-top:8px;">Contorno das Paredes</div>
+      <div class="biome-grid">
+        <button type="button" data-cwalls="suave" class="active">Suave</button>
+        <button type="button" data-cwalls="sinuosa">Sinuosa</button>
+      </div>
+      <div class="section-title" style="margin-top:8px;">Abismo Profundo</div>
+      <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" data-cchasm="nao">Não</button>
+        <button type="button" data-cchasm="sem_ponte">Sem ponte</button>
+        <button type="button" data-cchasm="ponte" class="active">Com ponte</button>
+      </div>
+      <div class="section-title" style="margin-top:8px;">Ponte do Abismo</div>
+      <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" data-cbridge="madeira" class="active">Madeira</button>
+        <button type="button" data-cbridge="pedra">Pedra</button>
+        <button type="button" data-cbridge="corda">Corda</button>
+      </div>
+      <label class="check-row" style="margin-top:8px;">
+        <input type="checkbox" id="csteps-toggle" checked />
+        <span>Escadarias entre níveis</span>
+      </label>
+      <label class="check-row" style="margin-top:5px;">
+        <input type="checkbox" id="cminimal-toggle" />
+        <span>Mapa limpo (só geometria)</span>
+      </label>
+      <details style="margin-top:8px;">
+        <summary class="section-title" style="cursor:pointer;user-select:none;">Extras temáticos</summary>
+        <div class="section-title" style="margin-top:6px;">Tema da Caverna</div>
+        <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+          <button type="button" data-ctheme="comum" class="active">Comum</button>
+          <button type="button" data-ctheme="vulcanica">Vulcânica</button>
+          <button type="button" data-ctheme="gelida">Gélida</button>
+        </div>
+        <label class="check-row" style="margin-top:6px;">
+          <input type="checkbox" id="criver-toggle" />
+          <span>Rio subterrâneo contínuo</span>
+        </label>
+        <label class="check-row" style="margin-top:5px;">
+          <input type="checkbox" id="clair-toggle" />
+          <span>Sinais de ocupação (covil)</span>
+        </label>
+        <label class="check-row" style="margin-top:5px;">
+          <input type="checkbox" id="cmonster-toggle" />
+          <span>Covil monstruoso (teias/ossadas)</span>
+        </label>
+        <label class="check-row" style="margin-top:5px;">
+          <input type="checkbox" id="cmine-toggle" />
+          <span>Mina abandonada (trilhos)</span>
+        </label>
+        <label class="check-row" style="margin-top:5px;">
+          <input type="checkbox" id="cruin-toggle" />
+          <span>Altar / ruína antiga</span>
+        </label>
+        <label class="check-row" style="margin-top:5px;">
+          <input type="checkbox" id="ccollapsed-toggle" checked />
+          <span>Túnel desmoronado (escombros)</span>
+        </label>
+        <label class="check-row" style="margin-top:5px;">
+          <input type="checkbox" id="cskylight-toggle" />
+          <span>Poço de luz natural (teto)</span>
+        </label>
+      </details>
+    </div>
+
+    <div id="desert-opts-wrap" style="display:none;">
+      <div class="section-title">Geografia do Deserto</div>
+      <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" data-dterrain="dunas">Dunas</button>
+        <button type="button" data-dterrain="canion">Cânion</button>
+        <button type="button" data-dterrain="misto" class="active">Misto</button>
+      </div>
+      <label class="check-row" style="margin-top:8px;">
+        <input type="checkbox" id="doasis-toggle" checked />
+        <span>Incluir Oásis (água e palmeiras)</span>
+      </label>
+    </div>
+
+    <div>
+      <div class="section-title">Estilo de Cor</div>
+      <div class="biome-grid">
+        <button type="button" data-colormode="color" class="active">Com Cor</button>
+        <button type="button" data-colormode="bw">Preto e Branco</button>
+      </div>
+      <div id="wallstyle-wrap">
+        <div class="section-title" style="margin-top:8px;">Paredes (Masmorra/Caverna)</div>
+        <div class="biome-grid" style="grid-template-columns:1fr 1fr 1fr;">
+          <button type="button" data-wallstyle="shadowdark" class="active">Shadowdark</button>
+          <button type="button" data-wallstyle="watabou">Watabou</button>
+          <button type="button" data-wallstyle="dyson">Dyson</button>
+        </div>
+      </div>
+      <label class="check-row" style="margin-top:8px;">
+        <input type="checkbox" id="print-clean-toggle" />
+        <span>P&B limpo (sem textura / impressão)</span>
+      </label>
+      <button type="button" class="btn" id="btn-osr-preset" style="width:100%;margin-top:8px;">Preset Old-School (OSR)</button>
+    </div>
+
+    <div>
+      <div class="section-title">Semente (Seed)</div>
+      <div class="field-row">
+        <div class="field" style="flex:1;">
+          <input type="number" id="seed-input" min="1" step="1" value="1" />
+        </div>
+        <button type="button" class="btn" id="btn-copy-seed" title="Copiar seed atual">Copiar</button>
+        <button type="button" class="btn" id="btn-prev-seed" title="Voltar para a seed anterior" disabled>Anterior</button>
+        <button type="button" class="btn primary" id="btn-reroll" title="Gerar novo mapa aleatório">Novo Mapa</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Dimensões & Grid</div>
+      <div class="field">
+        <div class="field-row"><span>Largura (quadrados)</span><b id="cols-lbl">24</b></div>
+        <input type="range" id="cols-input" min="12" max="44" step="2" value="24" />
+      </div>
+      <div class="field">
+        <div class="field-row"><span>Altura (quadrados)</span><b id="rows-lbl">16</b></div>
+        <input type="range" id="rows-input" min="10" max="34" step="2" value="16" />
+      </div>
+      <div class="field-row" style="margin-top:6px;">
+        <div class="field" style="flex:1;">
+          <span>Pixels / quadrado</span>
+          <input type="number" id="cell-input" min="40" max="140" step="10" value="70" />
+        </div>
+      </div>
+      <label class="check-row" style="margin-top:8px;">
+        <input type="checkbox" id="grid-toggle" checked />
+        <span>Desenhar grid tático à mão</span>
+      </label>
+      <label class="check-row" style="margin-top:5px;">
+        <input type="checkbox" id="compass-toggle" />
+        <span>Rosa dos ventos (OSR)</span>
+      </label>
+      <label class="check-row" style="margin-top:5px;">
+        <input type="checkbox" id="scale-toggle" />
+        <span>Barra de escala (1 quad = 1,5m)</span>
+      </label>
+      <label class="check-row" id="road-toggle-wrap" style="margin-top:6px;display:none;">
+        <input type="checkbox" id="road-toggle" checked />
+        <span>Incluir estrada / trilha</span>
+      </label>
+    </div>
+
+    <div id="terrain-opts-wrap" style="display:none;">
+      <div class="section-title">Relevo (Colinas & Depressões)</div>
+      <div class="field">
+        <div class="field-row"><span>Colinas (Platôs)</span><b id="hill-lbl">55%</b></div>
+        <input type="range" id="hill-input" min="0" max="100" step="5" value="55" />
+      </div>
+      <div class="field">
+        <div class="field-row"><span>Níveis de Platôs</span><b id="rlevels-lbl">2</b></div>
+        <input type="range" id="rlevels-input" min="1" max="4" step="1" value="2" />
+      </div>
+      <div class="field">
+        <div class="field-row"><span>Buracos (Depressões)</span><b id="pit-lbl">35%</b></div>
+        <input type="range" id="pit-input" min="0" max="100" step="5" value="35" />
+      </div>
+    </div>
+
+    <div id="water-opts-wrap" style="display:none;">
+      <div class="section-title">Água (Lago, Rio & Charco)</div>
+      <div class="field">
+        <div class="field-row"><span>Lagos</span><b id="lake-lbl">20%</b></div>
+        <input type="range" id="lake-input" min="0" max="100" step="5" value="20" />
+      </div>
+      <div class="field">
+        <div class="field-row"><span>Rio</span><b id="river-lbl">0%</b></div>
+        <input type="range" id="river-input" min="0" max="100" step="5" value="0" />
+      </div>
+      <label class="check-row" id="river-cont-wrap" style="margin-bottom:6px;display:none;">
+        <input type="checkbox" id="river-cont-toggle" checked />
+        <span>Rio contínuo (corta o mapa)</span>
+      </label>
+      <div class="field">
+        <div class="field-row"><span>Charco (Brejo)</span><b id="marsh-lbl">0%</b></div>
+        <input type="range" id="marsh-input" min="0" max="100" step="5" value="0" />
+      </div>
+    </div>
+
+    <div id="props-opts-wrap" style="display:none;">
+      <div class="section-title">Vegetação & Props</div>
+      <div class="field" id="tree-field">
+        <div class="field-row"><span>Árvores</span><b id="tree-lbl">50%</b></div>
+        <input type="range" id="tree-input" min="0" max="100" step="5" value="50" />
+      </div>
+      <div class="field" id="shrub-field">
+        <div class="field-row"><span>Arbustos & Galhos</span><b id="shrub-lbl">50%</b></div>
+        <input type="range" id="shrub-input" min="0" max="100" step="5" value="50" />
+      </div>
+      <div class="field">
+        <div class="field-row"><span>Rochas & Pedras</span><b id="rock-lbl">50%</b></div>
+        <input type="range" id="rock-input" min="0" max="100" step="5" value="50" />
+      </div>
+      <div class="field" id="log-field">
+        <div class="field-row"><span>Troncos Caídos</span><b id="log-lbl">50%</b></div>
+        <input type="range" id="log-input" min="0" max="100" step="5" value="50" />
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Ferramentas de Edição</div>
+      <div class="field-row" style="gap:6px;">
+        <button type="button" class="btn" id="btn-eraser" style="flex:1;">Borracha: Off</button>
+        <button type="button" class="btn" id="btn-eraser-undo" title="Desfazer última borracha" disabled>Desfazer</button>
+      </div>
+      <div class="field" id="eraser-size-wrap" style="margin-top:6px;display:none;">
+        <div class="field-row"><span>Tamanho da Borracha</span><b id="eraser-size-lbl">2</b></div>
+        <input type="range" id="eraser-size-input" min="1" max="6" step="1" value="2" />
+      </div>
+    </div>
+
+    <label class="check-row" style="margin-bottom:6px;">
+      <input type="checkbox" id="export-hd-toggle" />
+      <span>Exportar Foundry HD (140px/sq)</span>
+    </label>
+    <div class="actions-col">
+      <button type="button" class="btn primary" id="btn-export-png">Exportar PNG (Foundry)</button>
+      <button type="button" class="btn" id="btn-export-json">Exportar JSON (Alta Qualidade)</button>
+      <div class="stats" id="map-stats">—</div>
+    </div>
+  </aside>
+
+  <main class="stage" id="stage" title="Use Ctrl + Roda do mouse para zoom">
+    <canvas id="map-canvas"></canvas>
+  </main>
+</body>
+</html>
