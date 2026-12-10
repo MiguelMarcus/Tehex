@@ -11,10 +11,16 @@
     const state = {
       biome: "masmorra",
       dungeonSize: "media",
+      dungeonLayout: "equilibrada",
+      dungeonDecay: "intacta",
       roomShape: "quadrado",
       dungeonEntries: 0,
       dungeonSpecialRooms: true,
       dungeonChasm: true,
+      cavernProfile: "personalizado",
+      obstacleDensity: 0.5,
+      openSpace: 0.5,
+      detailLevel: "padrao",
       cavernRooms: "media",
       cavernSize: "media",
       cavernEntries: 1,
@@ -69,7 +75,8 @@
       wallDensity: 0.45,
       mapData: null,
       wallSegments: [],
-      wallPolys: []
+      wallPolys: [],
+      reliefPolys: []
     };
 
     const seedInput = document.getElementById("seed-input");
@@ -131,19 +138,42 @@
     const shrubField = document.getElementById("shrub-field");
     const logField = document.getElementById("log-field");
     const statsEl = document.getElementById("map-stats");
+    const stageHintEl = document.getElementById("stage-hint");
     const stageEl = document.getElementById("stage");
+    const terrainPanel = document.getElementById("terrain-panel");
+    const scenarioPanel = document.getElementById("scenario-panel");
+    const zoomBadge = document.getElementById("zoom-badge");
     let zoom = 1;
 
     const applyZoom = () => {
       canvas.style.transform = `scale(${zoom})`;
       canvas.style.transformOrigin = "center center";
+      if (zoomBadge) zoomBadge.textContent = `${Math.round(zoom * 100)}%`;
     };
+
+    document.getElementById("btn-zoom-in")?.addEventListener("click", () => {
+      zoom = Math.min(2.5, Number((zoom + 0.15).toFixed(2)));
+      applyZoom();
+    });
+    document.getElementById("btn-zoom-out")?.addEventListener("click", () => {
+      zoom = Math.max(0.4, Number((zoom - 0.15).toFixed(2)));
+      applyZoom();
+    });
+    document.getElementById("btn-zoom-fit")?.addEventListener("click", () => {
+      zoom = 1;
+      applyZoom();
+      if (stageEl) {
+        stageEl.scrollLeft = 0;
+        stageEl.scrollTop = 0;
+      }
+    });
 
     const renderOnly = () => {
       if (!state.mapData) return;
       const res = NS.renderShadowdarkMap(canvas, state.mapData, state);
       state.wallSegments = res.wallSegments || [];
       state.wallPolys = res.wallPolys || [];
+      state.reliefPolys = res.reliefPolys || [];
       if (seedInput) seedInput.value = String(state.seed);
       const doorsCount = state.mapData.doors?.length || 0;
       if (statsEl) {
@@ -215,7 +245,7 @@
       ],
       planicie: [
         { label: "Estrada", cfg: { hasRoad: true, hillIntensity: 0.35, pitIntensity: 0.1, reliefLevels: 2, lakeIntensity: 0, riverIntensity: 0, marshIntensity: 0, treeDensity: 0.2, shrubDensity: 0.35, rockDensity: 0.35, logDensity: 0.15 } },
-        { label: "Colinas", cfg: { hasRoad: true, hillIntensity: 0.75, pitIntensity: 0.35, reliefLevels: 2, lakeIntensity: 0.1, riverIntensity: 0, marshIntensity: 0, treeDensity: 0.25, shrubDensity: 0.4, rockDensity: 0.6, logDensity: 0.2 } },
+        { label: "Acidentado", cfg: { hasRoad: true, hillIntensity: 0.78, pitIntensity: 0.4, reliefLevels: 3, lakeIntensity: 0.1, riverIntensity: 0, marshIntensity: 0, treeDensity: 0.25, shrubDensity: 0.4, rockDensity: 0.6, logDensity: 0.2 } },
         { label: "Várzea & Rio", cfg: { hasRoad: true, hillIntensity: 0.4, pitIntensity: 0.15, reliefLevels: 2, lakeIntensity: 0.2, riverIntensity: 0.65, marshIntensity: 0, treeDensity: 0.3, shrubDensity: 0.45, rockDensity: 0.35, logDensity: 0.25 } }
       ],
       pantano: [
@@ -306,6 +336,13 @@
       const isDungeon = state.biome === "masmorra";
       const isCavern = state.biome === "caverna";
       const isDesert = state.biome === "deserto";
+      const hasRoadBiome = state.biome === "floresta" || state.biome === "planicie" || isDesert;
+      const hasScenarioOpts = isDungeon || isCavern || isDesert || hasRoadBiome;
+      if (scenarioPanel) scenarioPanel.style.display = hasScenarioOpts ? "block" : "none";
+      if (terrainPanel) {
+        terrainPanel.style.display = isDungeon ? "none" : "block";
+        if (!hasScenarioOpts) terrainPanel.open = true;
+      }
       if (dungeonSizeWrap) dungeonSizeWrap.style.display = isDungeon ? "block" : "none";
       if (cavernOptsWrap) cavernOptsWrap.style.display = isCavern ? "block" : "none";
       if (desertOptsWrap) desertOptsWrap.style.display = isDesert ? "block" : "none";
@@ -316,9 +353,11 @@
       if (treeField) treeField.style.display = (isCavern || isDesert) ? "none" : "block";
       if (shrubField) shrubField.style.display = isCavern ? "none" : "block";
       if (logField) logField.style.display = (isCavern || isDesert) ? "none" : "block";
-      if (roadToggleWrap) {
-        const hasRoadBiome = state.biome === "floresta" || state.biome === "planicie" || isDesert;
-        roadToggleWrap.style.display = hasRoadBiome ? "flex" : "none";
+      if (roadToggleWrap) roadToggleWrap.style.display = hasRoadBiome ? "flex" : "none";
+      if (stageHintEl) {
+        stageHintEl.textContent = isDungeon
+          ? "Ctrl + roda para zoom · Clique na porta para removê-la · Shift + clique adiciona porta"
+          : "Ctrl + roda para zoom · Use a Borracha em Ferramentas para apagar água, relevo ou props";
       }
       renderBiomePresets();
     };
@@ -359,13 +398,73 @@
       })
     );
 
+    const applySizeToGrid = (sz) => {
+      const dims = sz === "pequena" ? [18, 12] : sz === "grande" ? [34, 24] : [24, 16];
+      state.cols = dims[0];
+      state.rows = dims[1];
+      if (colsInput) colsInput.value = String(state.cols);
+      if (rowsInput) rowsInput.value = String(state.rows);
+      const cl = document.getElementById("cols-lbl");
+      const rl = document.getElementById("rows-lbl");
+      if (cl) cl.textContent = String(state.cols);
+      if (rl) rl.textContent = String(state.rows);
+    };
+
     document.querySelectorAll("[data-dsize]").forEach((btn) =>
       btn.addEventListener("click", () => {
         state.dungeonSize = btn.dataset.dsize || "media";
         document.querySelectorAll("[data-dsize]").forEach((b) => b.classList.toggle("active", b === btn));
+        applySizeToGrid(state.dungeonSize);
         generate();
       })
     );
+
+    document.querySelectorAll("[data-dlayout]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        state.dungeonLayout = btn.dataset.dlayout || "equilibrada";
+        document.querySelectorAll("[data-dlayout]").forEach((b) => b.classList.toggle("active", b === btn));
+        generate();
+      })
+    );
+
+    document.querySelectorAll("[data-ddecay]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        state.dungeonDecay = btn.dataset.ddecay || "intacta";
+        document.querySelectorAll("[data-ddecay]").forEach((b) => b.classList.toggle("active", b === btn));
+        generate();
+      })
+    );
+
+    document.querySelectorAll("[data-cprofile]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        state.cavernProfile = btn.dataset.cprofile || "personalizado";
+        document.querySelectorAll("[data-cprofile]").forEach((b) => b.classList.toggle("active", b === btn));
+        generate();
+      })
+    );
+
+    document.querySelectorAll("[data-detail]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        state.detailLevel = btn.dataset.detail || "padrao";
+        document.querySelectorAll("[data-detail]").forEach((b) => b.classList.toggle("active", b === btn));
+        generate();
+      })
+    );
+
+    const obstacleInput = document.getElementById("obstacle-input");
+    const openspaceInput = document.getElementById("openspace-input");
+    obstacleInput?.addEventListener("input", () => {
+      state.obstacleDensity = Number(obstacleInput.value || 50) / 100;
+      const lbl = document.getElementById("obstacle-lbl");
+      if (lbl) lbl.textContent = `${Math.round(state.obstacleDensity * 100)}%`;
+      generate();
+    });
+    openspaceInput?.addEventListener("input", () => {
+      state.openSpace = Number(openspaceInput.value || 50) / 100;
+      const lbl = document.getElementById("openspace-lbl");
+      if (lbl) lbl.textContent = `${Math.round(state.openSpace * 100)}%`;
+      generate();
+    });
 
     document.querySelectorAll("[data-rshape]").forEach((btn) =>
       btn.addEventListener("click", () => {
@@ -405,6 +504,7 @@
       btn.addEventListener("click", () => {
         state.cavernSize = btn.dataset.csize || "media";
         document.querySelectorAll("[data-csize]").forEach((b) => b.classList.toggle("active", b === btn));
+        applySizeToGrid(state.cavernSize);
         generate();
       })
     );
@@ -643,6 +743,46 @@
       generate();
     });
 
+    document.querySelectorAll("[data-rquick]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.rquick;
+        const map = {
+          plano: [0, 0, 1],
+          suave: [0.35, 0.15, 1],
+          acidentado: [0.65, 0.35, 2],
+          montanhoso: [0.9, 0.45, 3]
+        };
+        const [h, p, lv] = map[mode] || [0.55, 0.35, 2];
+        state.hillIntensity = h;
+        state.pitIntensity = p;
+        state.reliefLevels = lv;
+        syncRelief();
+        syncControlsFromState();
+        document.querySelectorAll("[data-rquick]").forEach((b) => b.classList.toggle("active", b === btn));
+        generate();
+      })
+    );
+
+    document.querySelectorAll("[data-wquick]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.wquick;
+        const map = {
+          seco: [0, 0, 0],
+          pouca: [0.25, 0, 0.1],
+          moderada: [0.4, 0.45, 0.2],
+          alagado: [0.7, 0.6, 0.55]
+        };
+        const [lk, rv, ms] = map[mode] || [0.2, 0, 0];
+        state.lakeIntensity = lk;
+        state.riverIntensity = rv;
+        state.marshIntensity = ms;
+        syncWater();
+        syncControlsFromState();
+        document.querySelectorAll("[data-wquick]").forEach((b) => b.classList.toggle("active", b === btn));
+        generate();
+      })
+    );
+
     rlevelsInput?.addEventListener("input", () => {
       state.reliefLevels = Math.max(1, Math.min(4, Number(rlevelsInput.value || 2)));
       document.getElementById("rlevels-lbl").textContent = String(state.reliefLevels);
@@ -701,6 +841,13 @@
       return { exportCanvas: off, exportPx: 140 };
     };
 
+    document.getElementById("btn-export-png-side")?.addEventListener("click", () => {
+      document.getElementById("btn-export-png")?.click();
+    });
+    document.getElementById("btn-export-json-side")?.addEventListener("click", () => {
+      document.getElementById("btn-export-json")?.click();
+    });
+
     document.getElementById("btn-export-png")?.addEventListener("click", () => {
       const { exportCanvas } = getExportCanvasAndPx();
       exportCanvas.toBlob((blob) => {
@@ -717,7 +864,7 @@
     document.getElementById("btn-export-json")?.addEventListener("click", () => {
       const { exportCanvas, exportPx } = getExportCanvasAndPx();
       const round4 = (n) => Number(n.toFixed(4));
-      const line_of_sight = state.wallPolys.map((poly) => {
+      const toGridPolys = (polys) => (polys || []).map((poly) => {
         const pts = [];
         for (const [nx, ny] of poly) {
           const x = round4(nx * state.cols);
@@ -727,15 +874,20 @@
         }
         return pts;
       }).filter((p) => p.length >= 2);
+      const includeWalls = document.getElementById("export-walls-toggle")?.checked !== false;
+      const includeDoors = document.getElementById("export-doors-toggle")?.checked !== false;
+      const includeTerrain = document.getElementById("export-terrain-toggle")?.checked !== false;
+      const line_of_sight = includeWalls ? toGridPolys(state.wallPolys) : [];
+      const objects_line_of_sight = includeTerrain ? toGridPolys(state.reliefPolys) : [];
 
-      const portals = (state.mapData?.doors || []).map((d) => {
+      const portals = includeDoors ? (state.mapData?.doors || []).map((d) => {
         const cx = d.x * state.cols;
         const cy = d.y * state.rows;
         const bounds = d.horiz
           ? [{ x: round4(cx - 0.5), y: round4(cy) }, { x: round4(cx + 0.5), y: round4(cy) }]
           : [{ x: round4(cx), y: round4(cy - 0.5) }, { x: round4(cx), y: round4(cy + 0.5) }];
         return { bounds, closed: true, isSecret: Boolean(d.secret) };
-      });
+      }) : [];
 
       const lights = [];
       for (const sk of state.mapData?.skylights || []) {
@@ -768,6 +920,7 @@
           minimal: state.cavernMinimal
         },
         line_of_sight,
+        objects_line_of_sight,
         portals,
         lights,
         features: {

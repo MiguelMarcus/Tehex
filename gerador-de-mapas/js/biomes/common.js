@@ -52,7 +52,10 @@
       for (let x = 0; x < gw; x++) {
         const idx = y * gw + x;
         if (solid[idx] === 1) continue;
-        const n = NS.fbm2D(x * (freq * 0.8), y * (freq * 0.8), seed + 91, 4);
+        // Light domain warping creates connected ridge chains & related valleys
+        const wx = x + (NS.fbm2D(x * 0.03, y * 0.03, seed + 17, 2) - 0.5) * 9;
+        const wy = y + (NS.fbm2D(x * 0.03, y * 0.03, seed + 53, 2) - 0.5) * 9;
+        const n = NS.fbm2D(wx * (freq * 0.8), wy * (freq * 0.8), seed + 91, 4);
         if (hInt > 0.02 && n >= startHigh) {
           const frac = Math.min(0.999, (n - startHigh) / span);
           elevation[idx] = 1 + Math.floor(frac * levels);
@@ -156,14 +159,15 @@
         for (let x = 1; x < gw - 1; x++) {
           const idx = y * gw + x;
           if (solid[idx] === 1 || elevation[idx] > 0 || water[idx] === 1) continue;
+          const inDep = elevation[idx] < 0;
           const zoneN = NS.fbm2D(x * 0.055, y * 0.055, seed + 877, 2);
-          const inZone = hasWater ? (nearWater[idx] === 1 || zoneN < 0.34 + marshInt * 0.12) : (zoneN < 0.42 + marshInt * 0.22);
+          const inZone = inDep || (hasWater ? (nearWater[idx] === 1 || zoneN < 0.34 + marshInt * 0.12) : (zoneN < 0.42 + marshInt * 0.22));
           if (!inZone) continue;
           const puddleN = NS.fbm2D(x * 0.36, y * 0.36, seed + 881, 2);
-          const bonus = nearWater[idx] === 1 ? 0.04 : 0;
+          const bonus = (nearWater[idx] === 1 ? 0.04 : 0) + (inDep ? 0.10 : 0);
           if (puddleN + bonus > puddleThresh) {
             marsh[idx] = 1;
-            elevation[idx] = 0;
+            if (!inDep) elevation[idx] = 0;
           }
         }
       }
@@ -234,6 +238,21 @@
               elevation[y * gw + x] = 0;
             } else if (d <= valleyR && elevation[y * gw + x] > 0) {
               elevation[y * gw + x] = 0; // Gentle flat riverbank valley before cliffs
+            }
+          }
+        }
+      }
+      // If non-continuous river, terminate cleanly in a small natural terminal basin/pond
+      if (!riverContinuous) {
+        const endM = meanderAt(tMax);
+        const ex = (verticalRiver ? basePos + endM : tMax) * gw;
+        const ey = (verticalRiver ? tMax : basePos + endM) * gh;
+        const basinR = halfW + 1.4;
+        for (let y = Math.max(1, Math.floor(ey - basinR)); y <= Math.min(gh - 2, Math.ceil(ey + basinR)); y++) {
+          for (let x = Math.max(1, Math.floor(ex - basinR)); x <= Math.min(gw - 2, Math.ceil(ex + basinR)); x++) {
+            if (solid[y * gw + x] === 0 && Math.hypot(x - ex, y - ey) <= basinR) {
+              water[y * gw + x] = 1;
+              elevation[y * gw + x] = 0;
             }
           }
         }

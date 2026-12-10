@@ -96,6 +96,13 @@ const fortificationPlaceTypes = new Set(["castle", "citadel", "tower", "whiteTow
     generatorBtn.addEventListener("click", () => window.open("gerador-de-mapas/", "_blank", "noopener"));
     document.getElementById("optionsMenu").appendChild(generatorBtn);
 
+    const builderBtn = document.createElement("button");
+    builderBtn.id = "mapBuilderBtn";
+    builderBtn.type = "button";
+    builderBtn.textContent = "Construtor de mapas";
+    builderBtn.addEventListener("click", () => window.open("construtor/", "_blank", "noopener"));
+    document.getElementById("optionsMenu").appendChild(builderBtn);
+
     function addButtonIcon(id, icon) {
       const button = document.getElementById(id);
       if (!button) return;
@@ -117,6 +124,7 @@ const fortificationPlaceTypes = new Set(["castle", "citadel", "tower", "whiteTow
         exportPngBtn: "image",
         exportFoundryBtn: "hexagon",
         mapGeneratorBtn: "map",
+        mapBuilderBtn: "hammer",
         importBtn: "box-arrow-in-down",
         zoomOut: "dash-lg",
         zoomIn: "plus-lg",
@@ -129,7 +137,7 @@ const fortificationPlaceTypes = new Set(["castle", "citadel", "tower", "whiteTow
     const optionsMenu = document.getElementById("optionsMenu");
     const menuGroups = [
       ["Projeto", ["menuNewMapBtn", "savedMapsBtn"]],
-      ["Ferramentas", ["mapGeneratorBtn"]],
+      ["Ferramentas", ["mapGeneratorBtn", "mapBuilderBtn"]],
       ["Aparência", ["mapOptionsBtn", "layersBtn", "legendBtn", "styleLibraryBtn"]],
       ["Exportar e importar", ["exportPngBtn", "exportFoundryBtn", "exportJsonBtn", "importBtn"]],
       ["Ajuda", ["helpBtn"]]

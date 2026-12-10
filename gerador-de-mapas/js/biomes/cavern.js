@@ -4,7 +4,17 @@
   const { createGrid, carveCircle, buildWindingPath, applyMultiTierRelief, cleanReliefGrid, applyWaterLayer, canPlacePropSafe, addRiverbankGravel } = NS.BiomesCommon;
 
   function generateCavern(opts) {
-    const { cols, rows, seed, cavernRooms = "media", cavernSize = "media", cavernEntries = 1, cavernLayout = "ramificada", cavernWalls = "suave", cavernTheme = "comum", cavernChasm = "ponte", cavernBridgeStyle = "madeira", cavernSteps = true, cavernMinimal = false, cavernRiver = false, cavernLair = false, cavernMonsterLair = false, cavernMine = false, cavernRuin = false, cavernCollapsed = true, cavernSkylight = false, reliefIntensity = 0.55, reliefLevels = 2, reliefType = "misto", waterIntensity = 0.2, waterType = "lago", rockDensity = 0.5 } = opts;
+    let { cols, rows, seed, cavernRooms = "media", cavernSize = "media", cavernEntries = 1, cavernLayout = "ramificada", cavernWalls = "suave", cavernTheme = "comum", cavernChasm = "ponte", cavernBridgeStyle = "madeira", cavernSteps = true, cavernMinimal = false, cavernRiver = false, cavernLair = false, cavernMonsterLair = false, cavernMine = false, cavernRuin = false, cavernCollapsed = true, cavernSkylight = false, cavernProfile = "personalizado", obstacleDensity = 0.5, openSpace = 0.5, detailLevel = "padrao", reliefIntensity = 0.55, reliefLevels = 2, reliefType = "misto", waterIntensity = 0.2, waterType = "lago", rockDensity = 0.5 } = opts;
+    if (cavernProfile === "natural") {
+      cavernWalls = "sinuosa"; cavernChasm = "ponte"; cavernRiver = false;
+    } else if (cavernProfile === "mina") {
+      cavernMine = true; cavernCollapsed = true; cavernSteps = true;
+    } else if (cavernProfile === "covil") {
+      cavernLair = true; cavernMonsterLair = true;
+    } else if (cavernProfile === "inundada") {
+      cavernRiver = true; waterIntensity = Math.max(0.55, waterIntensity); cavernChasm = "nao";
+    }
+    if (detailLevel === "limpo") cavernMinimal = true;
     const rng = NS.createRng(seed);
     const gw = cols * 3;
     const gh = rows * 3;
@@ -21,7 +31,7 @@
     const isSinuous = cavernWalls === "sinuosa";
     const chasmMode = (cavernChasm === false || cavernChasm === "nao") ? "nao" : (cavernChasm === "sem_ponte" ? "sem_ponte" : "ponte");
 
-    const sizeMult = cavernSize === "pequena" ? 0.72 : cavernSize === "grande" ? 1.32 : 1.0;
+    const sizeMult = (cavernSize === "pequena" ? 0.72 : cavernSize === "grande" ? 1.32 : 1.0) * (0.88 + openSpace * 0.26);
     const targetChambers = cavernRooms === "poucas" ? 4 : cavernRooms === "muitas" ? 11 : 7;
 
     const carveCraggyPocket = (cx, cy, rx, ry, seedOffset) => {
@@ -461,6 +471,46 @@
       break;
     }
 
+    // Guarantee 100% single-component connectivity of carved cavern floor via BFS
+    {
+      const startX = Math.max(1, Math.min(gw - 2, Math.round(chambers[0].cx)));
+      const startY = Math.max(1, Math.min(gh - 2, Math.round(chambers[0].cy)));
+      const startIdx = startY * gw + startX;
+      if (solid[startIdx] === 0) {
+        for (let guard = 0; guard < 10; guard++) {
+          const vis = new Uint8Array(gw * gh);
+          const q = [startIdx];
+          vis[startIdx] = 1;
+          for (let h = 0; h < q.length; h++) {
+            const c = q[h], x = c % gw, y = Math.floor(c / gw);
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const nx = x + dx, ny = y + dy, nk = ny * gw + nx;
+              if (nx >= 0 && nx < gw && ny >= 0 && ny < gh && !vis[nk] && solid[nk] === 0) {
+                vis[nk] = 1; q.push(nk);
+              }
+            }
+          }
+          let discX = -1, discY = -1;
+          for (let k = 0; k < gw * gh; k++) {
+            if (solid[k] === 0 && !vis[k]) { discX = k % gw; discY = Math.floor(k / gw); break; }
+          }
+          if (discX < 0) break;
+          let bestX = startX, bestY = startY, bestD = Infinity;
+          for (let k = 0; k < gw * gh; k++) {
+            if (!vis[k]) continue;
+            const gx = k % gw, gy = Math.floor(k / gw);
+            const d = Math.abs(gx - discX) + Math.abs(gy - discY);
+            if (d < bestD) { bestD = d; bestX = gx; bestY = gy; }
+          }
+          const steps = Math.max(12, Math.ceil(Math.hypot(bestX - discX, bestY - discY) * 1.5));
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            carveCircle(solid, gw, gh, discX + (bestX - discX) * t, discY + (bestY - discY) * t, 1.4, 0);
+          }
+        }
+      }
+    }
+
     const hasNeighborVal = (grid, gx, gy, val, rad = 1) => {
       for (let oy = -rad; oy <= rad; oy++) {
         for (let ox = -rad; ox <= rad; ox++) {
@@ -562,7 +612,16 @@
         }
         if (chasmMode === "ponte") {
           const bStyle = cavernBridgeStyle === "pedra" ? "stone" : (cavernBridgeStyle === "corda" ? "rope" : "wood");
-          bridges.push({ x: ch.cx / gw, y: ch.cy / gh, ang: ang + Math.PI / 2, lenCells: 1.7, style: bStyle });
+          const bAng = ang + Math.PI / 2;
+          bridges.push({ x: ch.cx / gw, y: ch.cy / gh, ang: bAng, lenCells: 1.7, style: bStyle });
+          // Anchor both bridge abutments onto dry solid ground
+          for (const side of [-1, 1]) {
+            const ax = Math.round(ch.cx + Math.cos(bAng) * side * 2.5);
+            const ay = Math.round(ch.cy + Math.sin(bAng) * side * 2.5);
+            if (ax >= 1 && ax < gw - 1 && ay >= 1 && ay < gh - 1) {
+              solid[ay * gw + ax] = 0; chasm[ay * gw + ax] = 0; water[ay * gw + ax] = 0;
+            }
+          }
         }
       }
     }
@@ -892,9 +951,9 @@
           const px = ca.cx + (cb.cx - ca.cx) * t;
           const py = ca.cy + (cb.cy - ca.cy) * t;
           const gx = Math.round(px), gy = Math.round(py);
-          if (gx < 2 || gx >= gw - 2 || gy < 2 || gy >= gh - 2 || solid[gy * gw + gx] === 1 || chasm[gy * gw + gx] === 1) {
-            if (s > 2 && s < 10) ok = false;
-            continue;
+          if (gx < 2 || gx >= gw - 2 || gy < 2 || gy >= gh - 2 || solid[gy * gw + gx] === 1 || chasm[gy * gw + gx] === 1 || elevation[gy * gw + gx] !== 0 || water[gy * gw + gx] === 1) {
+            ok = false;
+            break;
           }
           pts.push([px / gw, py / gh]);
         }
@@ -1088,7 +1147,17 @@
     }
     }
 
-    return { biome: "caverna", cols, rows, gw, gh, solid, elevation, levelGrid, water, marsh, chasm, entries, road: null, props, doors: [], trees: [], tufts: [], lilyPads: [], bridges, skylights, rockSteps, mineTracks, cavernWalls, cavernTheme, cavernRiver };
+    // Guarantee no decorative prop ever sits inside solid rock or on top of mine tracks
+    const safeProps = props.filter((p) => {
+      if (p.kind === "stairs" || p.kind === "ropeaccess") return true;
+      const gx = Math.max(0, Math.min(gw - 1, Math.floor(p.x * gw)));
+      const gy = Math.max(0, Math.min(gh - 1, Math.floor(p.y * gh)));
+      if (solid[gy * gw + gx] === 1) return false;
+      if (p.kind !== "minecart" && p.kind !== "crates" && mineTracks.some((tr) => tr.some(([tx, ty]) => Math.hypot(tx - p.x, ty - p.y) < 0.045))) return false;
+      return true;
+    });
+
+    return { biome: "caverna", cols, rows, gw, gh, solid, elevation, levelGrid, water, marsh, chasm, entries, road: null, props: safeProps, doors: [], trees: [], tufts: [], lilyPads: [], bridges, skylights, rockSteps, mineTracks, cavernWalls, cavernTheme, cavernRiver };
   }
 
   NS.generateCavern = generateCavern;

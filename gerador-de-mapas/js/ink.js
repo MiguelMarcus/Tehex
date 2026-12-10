@@ -341,65 +341,60 @@
       }
     }
 
-    // 3c. Natural Terraced Cavern Rock Steps (descending levels 1 -> 2 -> 3)
+    // 3c. Natural Terraced Rock Steps / Ramps (integrated stone slabs masking the cliff outline)
     if (rockSteps?.length) {
       ctx.save();
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+      const rampBase = bw ? "#dedede" : (isDesert ? "#e5c596" : "#d9d5cb");
+      const slabFill = bw ? "#efefef" : (isDesert ? "#ecd0a6" : "#e5e2da");
       for (const st of rockSteps) {
         const ax = st.ax * W, ay = st.ay * H;
         const bx = st.bx * W, by = st.by * H;
         const dx = bx - ax, dy = by - ay;
         const span = Math.hypot(dx, dy);
         if (span < 4) continue;
-        const stepCount = st.count || 3;
-        const stepDepth = 8.5 * unit;
+        const ux = dx / span, uy = dy / span;
+        const stepCount = st.count || 4;
+        const stepDepth = 7.5 * unit;
+        const halfDepth = (stepCount * stepDepth) * 0.58;
+        const ang = Math.atan2(dy, dx);
+
+        // 1. Soft ramp bed masking the harsh cliff border behind the steps
+        ctx.save();
+        ctx.translate((ax + bx) * 0.5, (ay + by) * 0.5);
+        ctx.rotate(ang);
+        ctx.fillStyle = rampBase;
+        ctx.beginPath();
+        ctx.roundRect(-span * 0.52, -halfDepth, span * 1.04, halfDepth * 2, 5 * unit);
+        ctx.fill();
+        ctx.restore();
+
+        // 2. Stepped stone slabs from high side (-dir) down to low side (+dir)
         for (let s = 0; s < stepCount; s++) {
           const offset = (s - (stepCount - 1) * 0.5) * stepDepth;
           const ox = st.dirX * offset;
           const oy = st.dirY * offset;
-          const segs = Math.max(6, Math.ceil(span / (10 * unit)));
-          // Subtle step shadow on the lower/descending side
-          ctx.strokeStyle = "rgba(0, 0, 0, 0.14)";
-          ctx.lineWidth = Math.max(2.2, 3.0 * unit);
-          ctx.beginPath();
-          for (let k = 0; k <= segs; k++) {
-            const t = k / segs;
-            const wave = Math.sin(t * Math.PI * 3 + s * 1.9) * 2.2 * unit + (rng() - 0.5) * 1.4 * unit;
-            const px = ax + dx * t + ox + st.dirX * (wave + 1.5 * unit);
-            const py = ay + dy * t + oy + st.dirY * (wave + 1.5 * unit);
-            if (k === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
-          ctx.stroke();
+          const tShrink = (s / stepCount) * 0.14;
+          const sx0 = ax + dx * tShrink + ox;
+          const sy0 = ay + dy * tShrink + oy;
+          const sx1 = bx - dx * tShrink + ox;
+          const sy1 = by - dy * tShrink + oy;
+          const dSlab = stepDepth * 0.44;
+          const wob0 = (rng() - 0.5) * 1.5 * unit;
+          const wob1 = (rng() - 0.5) * 1.5 * unit;
 
-          // Crisp wavy ink step riser line
+          ctx.fillStyle = slabFill;
           ctx.strokeStyle = "#181818";
-          ctx.lineWidth = Math.max(1.0, 1.35 * unit);
+          ctx.lineWidth = Math.max(0.95, 1.2 * unit);
           ctx.beginPath();
-          for (let k = 0; k <= segs; k++) {
-            const t = k / segs;
-            const wave = Math.sin(t * Math.PI * 3 + s * 1.9) * 2.2 * unit;
-            const px = ax + dx * t + ox + st.dirX * wave;
-            const py = ay + dy * t + oy + st.dirY * wave;
-            if (k === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
+          ctx.moveTo(sx0 - st.dirX * dSlab + ux * wob0, sy0 - st.dirY * dSlab + uy * wob0);
+          ctx.lineTo(sx1 - st.dirX * dSlab + ux * wob1, sy1 - st.dirY * dSlab + uy * wob1);
+          ctx.lineTo(sx1 + st.dirX * dSlab, sy1 + st.dirY * dSlab);
+          ctx.lineTo(sx0 + st.dirX * dSlab, sy0 + st.dirY * dSlab);
+          ctx.closePath();
+          ctx.fill();
           ctx.stroke();
-
-          // Tiny vertical riser ticks pointing down the step
-          ctx.strokeStyle = "rgba(20, 20, 20, 0.55)";
-          ctx.lineWidth = Math.max(0.75, 0.9 * unit);
-          for (let k = 1; k < segs; k += 2) {
-            const t = k / segs;
-            const wave = Math.sin(t * Math.PI * 3 + s * 1.9) * 2.2 * unit;
-            const px = ax + dx * t + ox + st.dirX * wave;
-            const py = ay + dy * t + oy + st.dirY * wave;
-            ctx.beginPath();
-            ctx.moveTo(px, py);
-            ctx.lineTo(px + st.dirX * 3.5 * unit, py + st.dirY * 3.5 * unit);
-            ctx.stroke();
-          }
         }
       }
       ctx.restore();
@@ -703,7 +698,26 @@
       }
     }
 
-    return { wallSegments, wallPolys };
+    // Extract relief & chasm cliff contours for MGL Map Importer (`objects_line_of_sight`)
+    const reliefPolys = [];
+    const addReliefChains = (chains) => {
+      for (const c of chains) {
+        const poly = simplifyChain(c.pts, c.closed, 0.008);
+        if (poly.length >= 2) reliefPolys.push(poly);
+      }
+    };
+    addReliefChains(pitChains);
+    for (let lv = 1; lv <= 4; lv++) {
+      const lvChains = isDungeon
+        ? extractGridRectContours(elevation, gw, gh, (v) => v >= lv)
+        : extractContours(elevation, gw, gh, (v) => v >= lv);
+      addReliefChains(lvChains);
+    }
+    if (chasm) {
+      addReliefChains(extractContours(chasm, gw, gh, (v) => v === 1));
+    }
+
+    return { wallSegments, wallPolys, reliefPolys };
   }
 
   NS.renderShadowdarkMap = renderShadowdarkMap;

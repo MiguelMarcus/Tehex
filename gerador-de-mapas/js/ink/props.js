@@ -1593,6 +1593,99 @@
       return;
     }
 
+    if (prop.kind === "table" || prop.kind === "bookshelf" || prop.kind === "sarcophagus") {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(prop.ang || 0);
+      const w = r * (prop.kind === "bookshelf" ? 2.2 : 2.1);
+      const h = r * (prop.kind === "bookshelf" ? 0.85 : 1.15);
+      ctx.fillStyle = bw ? "#e8e8e8" : (prop.kind === "sarcophagus" ? "#b7b2a6" : "#8b633c");
+      ctx.strokeStyle = "#111111";
+      ctx.lineWidth = Math.max(1.2, 1.5 * unit);
+      ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+      ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
+      ctx.lineWidth = Math.max(0.8, 1.0 * unit);
+      if (prop.kind === "sarcophagus") {
+        ctx.strokeRect(-w * 0.34, -h * 0.28, w * 0.68, h * 0.56);
+      } else if (prop.kind === "bookshelf") {
+        for (let i = -2; i <= 2; i++) {
+          ctx.beginPath(); ctx.moveTo(i * w * 0.16, -h * 0.45); ctx.lineTo(i * w * 0.16, h * 0.45); ctx.stroke();
+        }
+      } else {
+        ctx.beginPath(); ctx.moveTo(-w * 0.42, 0); ctx.lineTo(w * 0.42, 0); ctx.stroke();
+      }
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    if (prop.kind === "barrel") {
+      ctx.fillStyle = bw ? "#e4e4e4" : "#9c7248";
+      ctx.strokeStyle = "#111111";
+      ctx.lineWidth = Math.max(1.1, 1.4 * unit);
+      ctx.beginPath();
+      ctx.arc(px, py, r * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py, r * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (prop.kind === "wagon") {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(prop.ang || 0);
+      const w = r * 2.1, h = r * 1.15;
+      ctx.fillStyle = bw ? "#dedede" : "#966d46";
+      ctx.strokeStyle = "#111111";
+      ctx.lineWidth = Math.max(1.2, 1.5 * unit);
+      ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+      ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, -h * 0.25); ctx.lineTo(w * 0.85, -h * 0.1);
+      ctx.moveTo(w * 0.5, h * 0.25); ctx.lineTo(w * 0.85, h * 0.1);
+      ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    if (prop.kind === "ruinwall") {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(prop.ang || 0);
+      ctx.fillStyle = bw ? "#d2d2d2" : "#b8b2a4";
+      ctx.strokeStyle = "#111111";
+      ctx.lineWidth = Math.max(1.2, 1.6 * unit);
+      ctx.fillRect(-r * 1.2, -r * 0.32, r * 2.4, r * 0.64);
+      ctx.strokeRect(-r * 1.2, -r * 0.32, r * 2.4, r * 0.64);
+      ctx.fillRect(-r * 1.2, -r * 0.32, r * 0.64, r * 1.6);
+      ctx.strokeRect(-r * 1.2, -r * 0.32, r * 0.64, r * 1.6);
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    if (prop.kind === "cavemouth") {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(prop.ang || 0);
+      ctx.fillStyle = "#111111";
+      ctx.strokeStyle = "#3a352e";
+      ctx.lineWidth = Math.max(1.4, 1.8 * unit);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.1, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
     // 3 Boulder/Rock variants + 3 Shrub variants
     if (prop.kind === "boulder") {
       const bv = prop.variant ?? 0;

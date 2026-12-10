@@ -4,7 +4,12 @@
   const { createGrid, carveCircle, buildWindingPath, applyMultiTierRelief, cleanReliefGrid, applyWaterLayer, canPlacePropSafe, addRiverbankGravel } = NS.BiomesCommon;
 
   function generateConstructedDungeon(opts) {
-    const { cols, rows, seed, dungeonSize = "media", dungeonEntries = 0, dungeonSpecialRooms = true, dungeonChasm = true, reliefIntensity = 0.5, reliefLevels = 2, reliefType = "misto", waterIntensity = 0.15, waterType = "lago" } = opts;
+    const {
+      cols, rows, seed, dungeonSize = "media", dungeonLayout = "equilibrada", dungeonDecay = "intacta",
+      dungeonEntries = 0, dungeonSpecialRooms = true, dungeonChasm = true,
+      obstacleDensity = 0.5, openSpace = 0.5, detailLevel = "padrao",
+      reliefIntensity = 0.5, reliefLevels = 2, reliefType = "misto", waterIntensity = 0.15, waterType = "lago"
+    } = opts;
     const rng = NS.createRng(seed);
     const scale = 4;
     const gw = cols * scale;
@@ -25,7 +30,7 @@
     const targetRooms = Math.max(3, Math.round(baseRooms * areaScale));
     const smallMap = cols * rows <= 200;
     const largeMap = cols * rows >= 650;
-    const padGap = smallMap ? 1 : 2;
+    const padGap = (smallMap || dungeonLayout === "compacta") ? 1 : 2;
 
     const fitsRoom = (x, y, w, h) => {
       if (x < 1 || y < 1 || x + w > cols - 1 || y + h > rows - 1) return false;
@@ -43,7 +48,7 @@
         return [4, 3];
       }
       if (r < 0.34) return [2 + Math.floor(rng() * 2), 2];
-      if (r < 0.76) return [3 + Math.floor(rng() * 2), 3 + Math.floor(rng() * 2)];
+      if (openSpace > 0.68 || r < 0.76) return [3 + Math.floor(rng() * 2) + (openSpace > 0.72 ? 1 : 0), 3 + Math.floor(rng() * 2)];
       return largeMap ? [5 + Math.floor(rng() * 3), 4 + Math.floor(rng() * 2)] : [5 + Math.floor(rng() * 2), 4 + Math.floor(rng() * 2)];
     };
 
@@ -109,7 +114,7 @@
       [-1, 0]
     ];
     while (queue.length && rooms.length < targetRooms) {
-      const parent = queue.shift();
+      const parent = dungeonLayout === "linear" ? queue.pop() : queue.shift();
       const shuffledDirs = dirs.slice().sort(() => rng() - 0.5);
 
       for (const [dx, dy] of shuffledDirs) {
@@ -120,9 +125,13 @@
           if (entrySide === "north" && dy < 0) continue;
           if (entrySide === "west" && dx < 0) continue;
         }
-        if (rng() < 0.25 && queue.length > 0) continue;
+        if (dungeonLayout !== "linear" && rng() < 0.25 && queue.length > 0) continue;
 
-        const gap = rng() < 0.2 ? 2 : rng() < 0.65 ? 3 + Math.floor(rng() * 3) : 5 + Math.floor(rng() * 3);
+        const gap = dungeonLayout === "compacta"
+          ? (1 + Math.floor(rng() * 2))
+          : dungeonLayout === "extensa"
+            ? (3 + Math.floor(rng() * 4))
+            : (rng() < 0.2 ? 2 : rng() < 0.65 ? 3 + Math.floor(rng() * 3) : 5 + Math.floor(rng() * 3));
         const [cw, ch] = pickRoomSize("child");
         const childShape = pickSpecialShape(cw, ch);
 
@@ -140,6 +149,7 @@
         if (fitsRoom(cx, cy, cw, ch)) {
           const child = addRoom(cx, cy, cw, ch, childShape, parent.depth + 1, parent);
           queue.push(child);
+          if (dungeonLayout === "linear") break;
 
           // Occasional symmetrical mirror twin
           if (rooms.length < targetRooms && rng() < 0.42) {
@@ -203,9 +213,10 @@
       }
     }
 
-    // Add ~15% tactical loops between nearby non-secret rooms
+    // Tactical loops controlled by dungeonLayout
     const linkedSet = new Set(links.map(([a, b]) => `${Math.min(a.id, b.id)}-${Math.max(a.id, b.id)}`));
-    const maxLoops = Math.max(1, Math.round(rooms.length * 0.15));
+    const loopRatio = dungeonLayout === "linear" ? 0 : dungeonLayout === "interligada" ? 0.45 : dungeonLayout === "extensa" ? 0.25 : 0.15;
+    const maxLoops = dungeonLayout === "linear" ? 0 : Math.max(1, Math.round(rooms.length * loopRatio));
     let loopsAdded = 0;
     for (let i = 0; i < rooms.length && loopsAdded < maxLoops; i++) {
       for (let j = i + 1; j < rooms.length && loopsAdded < maxLoops; j++) {
@@ -214,7 +225,8 @@
         const key = `${a.id}-${b.id}`;
         if (linkedSet.has(key)) continue;
         const dist = Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy);
-        if (dist <= 9 && Math.abs(a.depth - b.depth) <= 3 && rng() < 0.4) {
+        const maxDist = dungeonLayout === "interligada" ? 13 : 9;
+        if (dist <= maxDist && Math.abs(a.depth - b.depth) <= 4 && rng() < (dungeonLayout === "interligada" ? 0.65 : 0.4)) {
           links.push([a, b]);
           linkedSet.add(key);
           loopsAdded++;
@@ -953,7 +965,7 @@
       if (rm.id === chasmRoomId) continue;
       if (rm.shape === "circle" && rm.w >= 4) {
         props.push({ kind: "pillar", round: true, x: (rm.x + rm.w * 0.5) / cols, y: (rm.y + rm.h * 0.5) / rows, r: 0.008 });
-      } else if (rm.w >= 5 && rm.h >= 4 && !rm.secret && rm.shape !== "cross") {
+      } else if (rm.w >= 5 && rm.h >= 4 && !rm.secret && rm.shape !== "cross" && openSpace < 0.78) {
         // Watabou colonnade: 2 neat rows of small round columns!
         const colsCount = Math.min(4, rm.w - 1);
         for (let c = 0; c < colsCount; c++) {
@@ -961,6 +973,71 @@
           props.push({ kind: "pillar", round: true, x: px / cols, y: (rm.y + 1.1) / rows, r: 0.007 });
           props.push({ kind: "pillar", round: true, x: px / cols, y: (rm.y + rm.h - 1.1) / rows, r: 0.007 });
         }
+      }
+    }
+
+    // Assign recognizable tactical room roles & furnishings (safe clearance from doors, stairs, chasm & water)
+    const isSafeRoomProp = (nx, ny) => {
+      const gx = Math.max(1, Math.min(gw - 2, Math.floor(nx * gw)));
+      const gy = Math.max(1, Math.min(gh - 2, Math.floor(ny * gh)));
+      if (solid[gy * gw + gx] === 1 || chasm[gy * gw + gx] === 1 || water[gy * gw + gx] === 1) return false;
+      for (const d of doors) if (Math.hypot(d.x * cols - nx * cols, d.y * rows - ny * rows) < 1.05) return false;
+      for (const p of props) if (Math.hypot(p.x * cols - nx * cols, p.y * rows - ny * rows) < 0.65) return false;
+      return true;
+    };
+
+    const rolePool = ["salao", "prisao", "capela", "armazem", "biblioteca", "tumulo"];
+    const obsMult = obstacleDensity;
+    if (detailLevel !== "limpo" && obsMult > 0.08) {
+      let roleIdx = 0;
+      for (const rm of rooms) {
+        if (rm.id === 0) { rm.role = "vestibulo"; continue; }
+        if (rm.secret) { rm.role = "tesouro"; continue; }
+        if (rm.id === chasmRoomId) { rm.role = "abismo"; continue; }
+        const role = rolePool[(roleIdx + Math.floor(rng() * 2)) % rolePool.length];
+        roleIdx++;
+        rm.role = role;
+        const cx = (rm.x + rm.w * 0.5) / cols;
+        const cy = (rm.y + rm.h * 0.5) / rows;
+        const allowCenter = openSpace < 0.72;
+        if (role === "capela" && allowCenter && isSafeRoomProp(cx, cy)) {
+          props.push({ kind: "altar", x: cx, y: cy, r: 0.014, ang: rm.w >= rm.h ? 0 : Math.PI * 0.5 });
+        } else if (role === "salao" && rm.w >= 3 && rm.h >= 3 && allowCenter && isSafeRoomProp(cx, cy)) {
+          props.push({ kind: "table", x: cx, y: cy, r: 0.015, ang: rm.w >= rm.h ? 0 : Math.PI * 0.5 });
+        } else if (role === "tumulo" && allowCenter && isSafeRoomProp(cx, cy)) {
+          props.push({ kind: "sarcophagus", x: cx, y: cy, r: 0.014, ang: rm.w >= rm.h ? 0 : Math.PI * 0.5 });
+          if (obsMult > 0.35 && isSafeRoomProp((rm.x + 0.6) / cols, (rm.y + 0.6) / rows)) {
+            props.push({ kind: "bones", x: (rm.x + 0.6) / cols, y: (rm.y + 0.6) / rows, r: 0.009, ang: rng() * Math.PI });
+          }
+        } else if (role === "biblioteca" && rm.w >= 3 && rm.h >= 3) {
+          const bx = (rm.x + 0.45) / cols, by = (rm.y + rm.h * 0.5) / rows;
+          if (isSafeRoomProp(bx, by)) props.push({ kind: "bookshelf", x: bx, y: by, r: 0.014, ang: Math.PI * 0.5 });
+          if (allowCenter && obsMult > 0.4 && isSafeRoomProp(cx, cy)) props.push({ kind: "table", x: cx, y: cy, r: 0.012, ang: 0 });
+        } else if (role === "armazem") {
+          const pts = [[rm.x + 0.55, rm.y + 0.55], [rm.x + rm.w - 0.55, rm.y + rm.h - 0.55]];
+          for (let k = 0; k < pts.length && (k === 0 || obsMult > 0.4); k++) {
+            const px = pts[k][0] / cols, py = pts[k][1] / rows;
+            if (isSafeRoomProp(px, py)) props.push({ kind: k === 0 ? "crates" : "barrel", x: px, y: py, r: 0.01, ang: rng() * Math.PI });
+          }
+        } else if (role === "prisao") {
+          const px = (rm.x + 0.55) / cols, py = (rm.y + 0.55) / rows;
+          if (isSafeRoomProp(px, py)) props.push({ kind: "bones", x: px, y: py, r: 0.009, ang: rng() * Math.PI });
+          const px2 = (rm.x + rm.w - 0.55) / cols, py2 = (rm.y + rm.h - 0.55) / rows;
+          if (obsMult > 0.4 && isSafeRoomProp(px2, py2)) props.push({ kind: "crates", x: px2, y: py2, r: 0.009, ang: 0 });
+        }
+      }
+    }
+
+    // Dungeon decay: rubble, cobwebs & debris depending on dungeonDecay
+    if (dungeonDecay !== "intacta") {
+      const decayCount = dungeonDecay === "arruinada" ? 8 : 3;
+      for (let i = 0; i < decayCount * 2; i++) {
+        const rm = rooms[Math.floor(rng() * rooms.length)];
+        const rx = (rm.x + 0.45 + rng() * Math.max(0.4, rm.w - 0.9)) / cols;
+        const ry = (rm.y + 0.45 + rng() * Math.max(0.4, rm.h - 0.9)) / rows;
+        if (!isSafeRoomProp(rx, ry)) continue;
+        const kind = dungeonDecay === "arruinada" && rng() < 0.35 ? "web" : "rubble";
+        props.push({ kind, x: rx, y: ry, r: 0.01 + rng() * 0.005, ang: rng() * Math.PI * 2 });
       }
     }
 

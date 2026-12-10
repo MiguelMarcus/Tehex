@@ -21,15 +21,39 @@
 
     const road = hasRoad ? buildWindingPath(rng) : null;
     let roadBranch = null;
-    if (road && road.length >= 4 && rng() < 0.4) {
-      const mid = road[Math.floor(road.length * 0.5)];
-      const goTop = mid[1] > 0.5;
-      const tx = Math.max(0.12, Math.min(0.88, mid[0] + (rng() - 0.5) * 0.35));
-      const ty = goTop ? -0.02 : 1.02;
-      roadBranch = [mid, [(mid[0] + tx) * 0.5 + (rng() - 0.5) * 0.08, (mid[1] + ty) * 0.5], [tx, ty]];
-    }
+    const sampleSmoothRoad = (r) => {
+      if (!r || r.length < 2) return [];
+      const out = [r[0]];
+      for (let i = 1; i < r.length - 1; i++) {
+        const p0 = r[i - 1], p1 = r[i], p2 = r[i + 1];
+        const a = [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5];
+        const c = [(p1[0] + p2[0]) * 0.5, (p1[1] + p2[1]) * 0.5];
+        for (let s = 1; s <= 6; s++) {
+          const t = s / 6, u = 1 - t;
+          out.push([u * u * a[0] + 2 * u * t * p1[0] + t * t * c[0], u * u * a[1] + 2 * u * t * p1[1] + t * t * c[1]]);
+        }
+      }
+      out.push(r[r.length - 1]);
+      return out;
+    };
     applyMultiTierRelief(elevation, solid, gw, gh, seed, reliefIntensity, reliefLevels, 0.036, reliefType, opts.hillIntensity, opts.pitIntensity);
     applyWaterLayer(water, elevation, solid, gw, gh, seed, waterIntensity * 0.8, 0.042, opts, road, bridges, riverContinuous, marsh);
+
+    const smoothForestRoad = sampleSmoothRoad(road);
+    if (smoothForestRoad.length >= 6 && rng() < 0.35) {
+      const mid = smoothForestRoad[Math.floor(smoothForestRoad.length * 0.5)];
+      const goTop = mid[1] >= 0.5;
+      const tx = Math.max(0.15, Math.min(0.85, mid[0] + (rng() - 0.5) * 0.18));
+      const ty = goTop ? -0.02 : 1.02;
+      const ctrl = [(mid[0] + tx) * 0.5, (mid[1] + ty) * 0.5];
+      roadBranch = [mid, ctrl, [tx, ty]];
+      for (let s = 0; s <= 14; s++) {
+        const t = s / 14, u = 1 - t;
+        const bx = u * u * mid[0] + 2 * u * t * ctrl[0] + t * t * tx;
+        const by = u * u * mid[1] + 2 * u * t * ctrl[1] + t * t * ty;
+        carveCircle(elevation, gw, gh, bx * gw, by * gh, 2.5, 0);
+      }
+    }
 
     const nearRoad = (nx, ny, minDist) => {
       if (!road) return false;
@@ -103,12 +127,15 @@
       clearingX = Math.max(0.18, Math.min(0.82, rPt[0] + Math.cos(ang) * 0.1));
       clearingY = Math.max(0.18, Math.min(0.82, rPt[1] + Math.sin(ang) * 0.1));
     }
-    const targetTrees = treeDensity <= 0.02 ? 0 : Math.round((24 + treeDensity * 156) * areaScale);
-    for (let i = 0; i < targetTrees * 7 && trees.length < perimCount + targetTrees; i++) {
-      const tx = 0.02 + rng() * 0.96;
-      const ty = 0.02 + rng() * 0.96;
+    const targetTrees = treeDensity <= 0.02 ? 0 : Math.round((24 + treeDensity * 156) * areaScale * (1.2 - (opts.openSpace ?? 0.5) * 0.4));
+    const treeClusters = Array.from({ length: 4 }, () => [0.12 + rng() * 0.76, 0.12 + rng() * 0.76]);
+    for (let i = 0; i < targetTrees * 8 && trees.length < perimCount + targetTrees; i++) {
+      const useCluster = rng() < 0.72;
+      const cl = treeClusters[Math.floor(rng() * treeClusters.length)];
+      const tx = useCluster ? Math.max(0.03, Math.min(0.97, cl[0] + (rng() - 0.5) * 0.28)) : (0.02 + rng() * 0.96);
+      const ty = useCluster ? Math.max(0.03, Math.min(0.97, cl[1] + (rng() - 0.5) * 0.28)) : (0.02 + rng() * 0.96);
       if (nearRoad(tx, ty, 0.078)) continue;
-      if (Math.hypot(tx - clearingX, ty - clearingY) < 0.11 && rng() < 0.88) continue;
+      if (Math.hypot(tx - clearingX, ty - clearingY) < (0.11 + (opts.openSpace ?? 0.5) * 0.05) && rng() < 0.92) continue;
       const gx = Math.min(gw - 1, Math.floor(tx * gw));
       const gy = Math.min(gh - 1, Math.floor(ty * gh));
       if (water[gy * gw + gx] === 1) continue;
@@ -198,9 +225,20 @@
     }
 
     const tufts = [];
-    const forestTuftCount = Math.round(42 * areaScale);
+    const forestTuftCount = opts.detailLevel === "limpo" ? 0 : Math.round((opts.detailLevel === "ornamentado" ? 58 : 42) * areaScale);
     for (let i = 0; i < forestTuftCount; i++) tufts.push({ x: 0.04 + rng() * 0.92, y: 0.04 + rng() * 0.92 });
-    addRiverbankGravel(props, water, elevation, solid, gw, gh, nearRoad, rng, Math.round(12 * areaScale));
+    addRiverbankGravel(props, water, elevation, solid, gw, gh, nearRoad, rng, opts.detailLevel === "limpo" ? 0 : Math.round(12 * areaScale));
+    if (opts.detailLevel !== "limpo") {
+      if (road && road.length >= 3 && rng() < 0.48) {
+        const rp = road[Math.floor(road.length * (0.25 + rng() * 0.5))];
+        const wx = Math.max(0.08, Math.min(0.92, rp[0] + (rng() - 0.5) * 0.06));
+        const wy = Math.max(0.08, Math.min(0.92, rp[1] + (rng() - 0.5) * 0.06));
+        if (canPlacePropSafe(elevation, water, solid, gw, gh, wx, wy)) props.push({ kind: "wagon", x: wx, y: wy, r: 0.018, ang: rng() * Math.PI });
+      }
+      if (rng() < 0.48 && canPlacePropSafe(elevation, water, solid, gw, gh, clearingX, clearingY)) {
+        props.push({ kind: "ruinwall", x: Math.min(0.9, clearingX + 0.04), y: Math.min(0.9, clearingY + 0.03), r: 0.02, ang: rng() * Math.PI });
+      }
+    }
 
     return { biome: "floresta", cols, rows, gw, gh, solid, elevation, water, marsh, road, roadBranch, props, doors: [], trees, tufts, lilyPads: [], bridges };
   }
@@ -223,13 +261,6 @@
 
     const road = hasRoad ? buildWindingPath(rng) : null;
     let roadBranch = null;
-    if (road && road.length >= 4 && rng() < 0.4) {
-      const mid = road[Math.floor(road.length * 0.5)];
-      const goTop = mid[1] > 0.5;
-      const tx = Math.max(0.12, Math.min(0.88, mid[0] + (rng() - 0.5) * 0.35));
-      const ty = goTop ? -0.02 : 1.02;
-      roadBranch = [mid, [(mid[0] + tx) * 0.5 + (rng() - 0.5) * 0.08, (mid[1] + ty) * 0.5], [tx, ty]];
-    }
     applyMultiTierRelief(elevation, solid, gw, gh, seed, reliefIntensity, Math.min(2, reliefLevels), 0.024, reliefType, opts.hillIntensity, opts.pitIntensity);
     applyWaterLayer(water, elevation, solid, gw, gh, seed, waterIntensity * 0.75, 0.04, opts, road, bridges, riverContinuous, marsh);
 
@@ -248,6 +279,20 @@
         }
       }
       smoothRoad.push(road[road.length - 1]);
+      if (smoothRoad.length >= 6 && rng() < 0.35) {
+        const mid = smoothRoad[Math.floor(smoothRoad.length * 0.5)];
+        const goTop = mid[1] >= 0.5;
+        const tx = Math.max(0.15, Math.min(0.85, mid[0] + (rng() - 0.5) * 0.16));
+        const ty = goTop ? -0.02 : 1.02;
+        const ctrl = [(mid[0] + tx) * 0.5, (mid[1] + ty) * 0.5];
+        roadBranch = [mid, ctrl, [tx, ty]];
+        for (let s = 0; s <= 14; s++) {
+          const t = s / 14, u = 1 - t;
+          const bx = u * u * mid[0] + 2 * u * t * ctrl[0] + t * t * tx;
+          const by = u * u * mid[1] + 2 * u * t * ctrl[1] + t * t * ty;
+          carveCircle(elevation, gw, gh, bx * gw, by * gh, 2.6, 0);
+        }
+      }
       const hasRiver = (opts.riverIntensity ?? 0) > 0.02 || opts.hasRiver || waterType === "rio" || waterType === "misto";
       for (let i = 0; i < smoothRoad.length - 1; i++) {
         const [ax, ay] = smoothRoad[i];
@@ -404,14 +449,29 @@
     }
 
     const tufts = [];
-    const tuftCount = Math.round((55 + featureDensity * 50) * areaScale);
+    const tuftCount = opts.detailLevel === "limpo" ? 0 : Math.round((55 + featureDensity * 50) * areaScale);
     for (let i = 0; i < tuftCount * 2 && tufts.length < tuftCount; i++) {
       const tx = 0.04 + rng() * 0.92;
       const ty = 0.04 + rng() * 0.92;
       if (nearRoad(tx, ty, 0.06)) continue;
       tufts.push({ x: tx, y: ty, patch: rng() < 0.65 });
     }
-    addRiverbankGravel(props, water, elevation, solid, gw, gh, nearRoad, rng, Math.round(12 * areaScale));
+    addRiverbankGravel(props, water, elevation, solid, gw, gh, nearRoad, rng, opts.detailLevel === "limpo" ? 0 : Math.round(12 * areaScale));
+    if (opts.detailLevel !== "limpo") {
+      if (road && road.length >= 3 && rng() < 0.45) {
+        const rp = road[Math.floor(road.length * (0.25 + rng() * 0.5))];
+        const wx = Math.max(0.08, Math.min(0.92, rp[0] + (rng() - 0.5) * 0.06));
+        const wy = Math.max(0.08, Math.min(0.92, rp[1] + (rng() - 0.5) * 0.06));
+        if (canPlacePropSafe(elevation, water, solid, gw, gh, wx, wy)) props.push({ kind: "wagon", x: wx, y: wy, r: 0.018, ang: rng() * Math.PI });
+      }
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const gx = 3 + Math.floor(rng() * (gw - 6)), gy = 3 + Math.floor(rng() * (gh - 6));
+        if (elevation[gy * gw + gx] === 0 && elevation[(gy - 1) * gw + gx] >= 1 && water[gy * gw + gx] === 0) {
+          props.push({ kind: "cavemouth", x: (gx + 0.5) / gw, y: (gy + 0.2) / gh, r: 0.022, ang: 0 });
+          break;
+        }
+      }
+    }
 
     return { biome: "planicie", cols, rows, gw, gh, solid, elevation, water, marsh, road, roadBranch, props, doors: [], trees, tufts, lilyPads: [], bridges };
   }
@@ -942,31 +1002,43 @@
     }
     cleanReliefGrid(elevation, solid, gw, gh, 8, 7);
 
-    // Natural sandstone stepped ramps connecting canyon floor to raised mesa tops
+    // Natural sandstone stepped ramps connecting canyon floor to raised mesa tops along straight cliff edges
     const rockSteps = [];
     if (desertTerrain !== "dunas") {
-      for (let attempt = 0; attempt < 180 && rockSteps.length < 2; attempt++) {
-        const gx = 3 + Math.floor(rng() * (gw - 6));
-        const gy = 3 + Math.floor(rng() * (gh - 6));
+      for (let attempt = 0; attempt < 240 && rockSteps.length < 2; attempt++) {
+        const gx = 4 + Math.floor(rng() * (gw - 8));
+        const gy = 4 + Math.floor(rng() * (gh - 8));
         if (elevation[gy * gw + gx] !== 0 || water[gy * gw + gx] === 1) continue;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const hx = gx + dx, hy = gy + dy;
-          if (hx < 2 || hx >= gw - 2 || hy < 2 || hy >= gh - 2) continue;
-          if (elevation[hy * gw + hx] >= 1 && water[hy * gw + hx] === 0) {
-            const px = -dy, py = dx;
-            const mx = (gx + dx) / gw, my = (gy + dy) / gh;
-            if (rockSteps.some((st) => Math.hypot((st.ax + st.bx) * 0.5 - mx, (st.ay + st.by) * 0.5 - my) < 0.2)) continue;
-            rockSteps.push({
-              ax: (gx + dx - px * 1.1) / gw,
-              ay: (gy + dy - py * 1.1) / gh,
-              bx: (gx + dx + px * 1.1) / gw,
-              by: (gy + dy + py * 1.1) / gh,
-              dirX: -dx,
-              dirY: -dy,
-              count: 4
-            });
-            break;
-          }
+          const px = -dy, py = dx;
+          // Require a clean straight 3-cell cliff segment (no sharp tips/corners!)
+          const valleyOk =
+            elevation[gy * gw + gx] === 0 &&
+            elevation[(gy + py) * gw + (gx + px)] === 0 &&
+            elevation[(gy - py) * gw + (gx - px)] === 0 &&
+            elevation[(gy - dy) * gw + (gx - dx)] === 0;
+          const plateauOk =
+            elevation[hy * gw + hx] === 1 &&
+            elevation[(hy + py) * gw + (hx + px)] === 1 &&
+            elevation[(hy - py) * gw + (hx - px)] === 1 &&
+            elevation[(hy + dy) * gw + (hx + dx)] >= 1;
+          if (!valleyOk || !plateauOk) continue;
+          if (water[hy * gw + hx] === 1 || water[(gy - dy) * gw + (gx - dx)] === 1) continue;
+          const mx = (gx + 0.5 + dx * 0.5) / gw;
+          const my = (gy + 0.5 + dy * 0.5) / gh;
+          if (nearRoad(mx, my, 0.06)) continue;
+          if (rockSteps.some((st) => Math.hypot((st.ax + st.bx) * 0.5 - mx, (st.ay + st.by) * 0.5 - my) < 0.22)) continue;
+          rockSteps.push({
+            ax: mx - (px * 1.15) / gw,
+            ay: my - (py * 1.15) / gh,
+            bx: mx + (px * 1.15) / gw,
+            by: my + (py * 1.15) / gh,
+            dirX: -dx,
+            dirY: -dy,
+            count: 4
+          });
+          break;
         }
       }
     }
